@@ -120,6 +120,47 @@ Auf einem getrennten Holdout mit 1.000 Verteilungen je Variante (220.000 gepaart
 
 Im separaten natürlichen 1.000-Deal-Holdout gegen denselben Vergleichschampion lag das Komposit bei `-0,38 ct/Spiel`, 95%-Intervall `[-1,10; +0,35]`. Das ist kein belastbarer Gesamtvorteil und auch kein eindeutiger Beleg einer Verschlechterung. Die Policy wird nicht als Gesamtstrategie freigegeben.
 
+### Gepaarte Tail-Auswertung je Rolle
+
+`validate-matrix` berichtet `CVaR10-Delta` je Vertragsrolle. Pro unabhängigem Deal werden zunächst die gepaarten Kandidat-minus-Vergleich-Ergebnisse der festen Szenarien derselben Rolle gemittelt. Anschließend wird der Mittelwert der schlechtesten 10 % dieser Deal-Mittelwerte berechnet (mindestens ein Deal). Ein negativer Wert bedeutet, dass der Kandidat im schlechtesten Dezil gegenüber der Vergleichspolicy schlechter abschnitt. Wiederholte Sitz-/Szenario-Spiele desselben Deals zählen dabei nicht als unabhängige Beobachtungen.
+
+Die Kennzahl ist derzeit ein Punktwert ohne eigenes Konfidenzintervall; sie muss zusammen mit Dealzahl und dem gepaarten Mittelwertintervall manuell beurteilt werden. Die im `doc/plan/plan.md` festgehaltenen Arbeitsgrenzen behandeln weniger als 100 Deals pro Rolle als unzureichend für eine erste Mittelwerteinschätzung und 1.000 Deals als Ziel für CVaR10. Sie sind keine automatische Freigabe und garantieren keine Spielstärke.
+
+## Aktuelle Kandidatenprüfung (26. November 2026)
+
+Geprüft wurde die tatsächliche aktive `config/policy-genome.properties` (interne ID `role-composite-generation-5-2`). Sie ist nicht bytegleich mit `config/genomes/release-candidate-9910111.properties`: die aktive Datei enthält zusätzlich sechs Geier-Ansagegewichte und abweichende Werte für zwei Farbsolo-Solist-Kartenmerkmale. Die Holdouts beziehen sich auf die aktive Datei.
+
+Auf dem Screening-Seedbereich `20661126–20662125` lagen die älteren Alternativen gegen die aktive Policy zurück:
+
+| Kandidat | Gepaarte Differenz | 95%-Intervall | CVaR10-Differenz | Entscheidung |
+| --- | ---: | ---: | ---: | --- |
+| `champion-60000` | −6,20 ct/Spiel | [−9,33; −3,06] | −81,63 ct/Spiel | nicht übernehmen |
+| `champion-999999` | −10,42 ct/Spiel | [−14,09; −6,75] | −136,48 ct/Spiel | nicht übernehmen |
+
+Der unabhängige natürliche Bestätigungs-Holdout mit 1.000 Deals ab Seed `20662126` verglich die aktive Policy mit `champion-60000`: aktive Policy 10,82 ct/Spiel, Vergleich 4,68 ct/Spiel, gepaarte Differenz `+6,14 ct/Spiel`, 95%-Intervall `[+3,48; +8,80]`, SD 42,89 ct und CVaR10-Differenz `−12,43 ct/Spiel`. Nur 59/1.000 Deals hatten ein positives Delta; wenige große Ausschläge erklären den positiven Mittelwert. Das bestätigt einen durchschnittlichen Vorteil im getesteten natürlichen Setup, nicht einen typischen Vorteil pro Partie.
+
+Die feste Rollenmatrix auf 1.000 Deal-Szenarien ab Seedbasis `20663126` umfasste 220.000 gepaarte Spiele je Policy. Insgesamt lag die aktive Policy `+2,18 ct/Spiel` vorne (95%-Intervall `[+1,94; +2,42]`). Nach Rolle:
+
+| Vertragsrolle | Deals | Gepaarte Differenz | 95%-Intervall | CVaR10-Differenz |
+| --- | ---: | ---: | ---: | ---: |
+| Wenz / Soloist | 1.000 | +10,24 ct/Spiel | [+6,26; +14,21] | −110,33 ct/Spiel |
+| Farbwenz / Soloist | 1.000 | +15,35 ct/Spiel | [+13,66; +17,04] | −29,29 ct/Spiel |
+| Farbwenz / Defender | 1.000 | −0,46 ct/Spiel | [−0,66; −0,26] | −6,35 ct/Spiel |
+
+Die übrigen festen Rollen waren in diesem Vergleich identisch. Die Ramschrollen hatten nur 993 bzw. 784 unabhängige Deals und erfüllen damit nicht das 1.000-Deal-Ziel für CVaR10. Im natürlichen Holdout waren Bettel- und Geierrollen ebenfalls selten. Die manuelle Entscheidung lautet, die aktive Policy als bestbelegte der drei geprüften Dateien beizubehalten und keinen älteren Champion zu übernehmen. Die erkennbaren Rollen-Tail-Verluste bleiben ein offener Strategiepunkt; diese Entscheidung behauptet keine universelle Überlegenheit.
+
+Reproduktion der frischen natürlichen Bestätigung:
+
+```sh
+./run.sh validate config/policy-genome.properties 1000 20662126 9900111 config/genomes/champion-60000.properties
+```
+
+Reproduktion der festen Rollenmatrix:
+
+```sh
+./run.sh validate-matrix config/policy-genome.properties config/genomes/champion-60000.properties 1000 20663126
+```
+
 Reproduktion:
 
 ```sh

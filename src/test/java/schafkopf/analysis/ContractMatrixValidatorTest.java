@@ -39,10 +39,18 @@ class ContractMatrixValidatorTest {
         assertEquals("RAMSCH", result.contracts().get(14).contract());
         assertFalse(result.byRole().isEmpty());
         assertEquals(0.0, result.byRole().values().iterator().next().meanPairedDeltaCents());
+        assertEquals(0.0, result.byRole().values().iterator().next().worstDecileAveragePairedDeltaCents());
         assertEquals(0.0, result.byRole().get("RUFSPIEL/RUFSPIEL_PARTNER").meanPairedDeltaCents());
         assertEquals(0.0, result.byRole().get("FARBSOLO/DEFENDER").meanPairedDeltaCents());
         assertEquals("GEIER", result.contracts().get(8).contract());
         assertEquals("KREUZBOCK", result.contracts().get(15).contract());
+    }
+
+    @Test
+    void roleTailMetricAveragesTheWorstTenPercentOfIndependentDeals() {
+        assertEquals(-9.0, ContractMatrixValidator.worstDecileAverage(java.util.List.of(
+                -10.0, -8.0, -6.0, -4.0, -2.0, 0.0, 2.0, 4.0, 6.0, 8.0,
+                10.0, 12.0, 14.0, 16.0, 18.0, 20.0, 22.0, 24.0, 26.0, 28.0)));
     }
 
         @Test
@@ -51,9 +59,9 @@ class ContractMatrixValidatorTest {
         PolicyGenome specialist = reference.withId("specialist")
             .withWeight("card.FARBSOLO.points", -5.0);
         ContractMatrixValidator.RoleResult enoughData = new ContractMatrixValidator.RoleResult(
-            300, 30, 5.0, 1.0, 9.0);
+            300, 30, 5.0, 1.0, 9.0, -2.0);
         ContractMatrixValidator.RoleResult tooLittleData = new ContractMatrixValidator.RoleResult(
-            100, 10, 5.0, 1.0, 9.0);
+            100, 10, 5.0, 1.0, 9.0, -2.0);
 
         PolicyGenome composed = RoleSpecialistComposer.compose(reference, specialist,
             java.util.Map.of("FARBSOLO/SOLOIST", enoughData));
@@ -73,7 +81,7 @@ class ContractMatrixValidatorTest {
         legacyWeights.keySet().removeIf(key -> key.startsWith("bid.GEIER."));
         PolicyGenome legacy = new PolicyGenome(PolicyGenome.CURRENT_SCHEMA_VERSION, "legacy", legacyWeights);
         ContractMatrixValidator.RoleResult measured = new ContractMatrixValidator.RoleResult(
-            300, 30, 5.0, 1.0, 9.0);
+            300, 30, 5.0, 1.0, 9.0, -2.0);
 
         PolicyGenome composed = RoleSpecialistComposer.compose(legacy, PolicyGenome.baseline().withId("specialist"),
             java.util.Map.of("GEIER/SOLOIST", measured));

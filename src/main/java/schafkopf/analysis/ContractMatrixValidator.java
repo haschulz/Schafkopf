@@ -33,7 +33,8 @@ public final class ContractMatrixValidator {
             int independentDeals,
             double meanPairedDeltaCents,
             double confidenceIntervalLowCents,
-            double confidenceIntervalHighCents
+            double confidenceIntervalHighCents,
+            double worstDecileAveragePairedDeltaCents
         ) {
         }
 
@@ -194,7 +195,8 @@ public final class ContractMatrixValidator {
             double[] interval = dealMeans.size() >= 2
                     ? confidenceInterval(dealMeans, mean)
                     : new double[] {Double.NEGATIVE_INFINITY, Double.POSITIVE_INFINITY};
-            results.put(role, new RoleResult(pairedGames, dealMeans.size(), mean, interval[0], interval[1]));
+                results.put(role, new RoleResult(pairedGames, dealMeans.size(), mean, interval[0], interval[1],
+                    worstDecileAverage(dealMeans)));
         });
         return results;
     }
@@ -271,6 +273,12 @@ public final class ContractMatrixValidator {
 
     private double mean(List<Double> values) {
         return values.stream().mapToDouble(Double::doubleValue).average().orElse(0.0);
+    }
+
+    static double worstDecileAverage(List<Double> dealDeltas) {
+        List<Double> ordered = dealDeltas.stream().sorted().toList();
+        int tailSize = Math.max(1, (int) Math.ceil(ordered.size() * 0.10));
+        return ordered.subList(0, tailSize).stream().mapToDouble(Double::doubleValue).average().orElse(0.0);
     }
 
     private double[] confidenceInterval(List<Double> values, double mean) {

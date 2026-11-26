@@ -475,9 +475,10 @@ public class SchafkopfApp {
             contract.confidenceIntervalLowCents(), contract.confidenceIntervalHighCents()));
         System.out.println("Nach gleicher Rolle in beiden Armen:");
         result.byRole().forEach((role, stats) -> System.out.printf(
-            "  %-32s n=%d deals=%d delta=%+.2f ct, 95%% [%.2f; %.2f]%n", role,
+            "  %-32s n=%d deals=%d delta=%+.2f ct, 95%% [%.2f; %.2f], CVaR10-Delta=%+.2f ct%n", role,
             stats.pairedGames(), stats.independentDeals(), stats.meanPairedDeltaCents(),
-            stats.confidenceIntervalLowCents(), stats.confidenceIntervalHighCents()));
+            stats.confidenceIntervalLowCents(), stats.confidenceIntervalHighCents(),
+            stats.worstDecileAveragePairedDeltaCents()));
         }
 
     private static void runMatrixComposition(String[] args, SchafkopfConfig config) {
