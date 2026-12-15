@@ -20,22 +20,25 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -53,6 +56,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -63,6 +67,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -70,10 +75,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.StringReader
+import java.io.StringWriter
 import schafkopf.ai.SimpleBot
 import schafkopf.ai.policy.PolicyGenome
 import schafkopf.analysis.GameRecord
+import schafkopf.analysis.LearningJournalCodec
+import schafkopf.analysis.LearningJournalEntry
 import schafkopf.analysis.PostGameAnalyzer
+import schafkopf.config.SchafkopfConfig
 import schafkopf.model.BettelContract
 import schafkopf.model.Card as GameCard
 import schafkopf.model.Deck
@@ -81,6 +91,7 @@ import schafkopf.model.GameType
 import schafkopf.model.GeierContract
 import schafkopf.model.KreuzbockContract
 import schafkopf.model.Player
+import schafkopf.model.Rank
 import schafkopf.model.RamschContract
 import schafkopf.model.RufspielContract
 import schafkopf.model.SoloContract
@@ -89,11 +100,14 @@ import schafkopf.model.WenzContract
 import schafkopf.rules.RuleEngine
 import schafkopf.state.GameSession
 import java.util.Random
+import java.util.Properties
+import java.util.UUID
+import kotlin.math.abs
 
 private val Gold = Color(0xFFE2B54A)
 private val OpponentBlue = Color(0xE05A55C9)
 private val HumanRed = Color(0xE0B3261E)
-private const val REVIEW_SAMPLES = 40
+private const val REVIEW_SAMPLES = 60
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -115,7 +129,32 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+internal data class PendingDealState(
+    val stage: String,
+    val vorhandSeat: Int,
+    val deckCards: List<GameCard>,
+    val hands: List<List<GameCard>>?
+)
+
+private fun encodeCards(cards: List<GameCard>): String =
+    cards.joinToString(",") { "${it.suit().name}:${it.rank().name}" }
+
+private fun decodeCards(encoded: String): List<GameCard> = if (encoded.isBlank()) {
+    emptyList()
+} else {
+    encoded.split(",").map { code ->
+        val parts = code.split(":")
+        GameCard(Suit.valueOf(parts[0]), schafkopf.model.Rank.valueOf(parts[1]))
+    }
+}
+
 internal class ScoreStore(private val prefs: SharedPreferences) {
+    private companion object {
+        const val LEARNING_JOURNAL_IDS = "learningJournal.ids"
+        const val LEARNING_JOURNAL_ENTRY_PREFIX = "learningJournal.entry."
+        const val MAX_LEARNING_JOURNAL_ENTRIES = 20
+    }
+
     fun scores(): List<Int> = (0..3).map { prefs.getInt("score$it", 0) }
 
     /** Adds the points once per game; scores and the settled marker are written in one commit. */
@@ -123,12 +162,20 @@ internal class ScoreStore(private val prefs: SharedPreferences) {
         if (prefs.getLong("settledGame", 0L) == gameId) return
         val editor = prefs.edit()
         points.forEachIndexed { seat, value -> editor.putInt("score$seat", prefs.getInt("score$seat", 0) + value) }
-        editor.putInt("games", prefs.getInt("games", 0) + 1).putLong("settledGame", gameId).commit()
+        editor.putInt("games", prefs.getInt("games", 0) + 1).putLong("settledGame", gameId)
+            .putInt("pendingStockDoubles", 0).remove("pendingDeal").commit()
+    }
+
+    fun pendingStockDoubles(): Int = prefs.getInt("pendingStockDoubles", 0).coerceIn(0, 5)
+
+    fun savePendingStockDoubles(doubles: Int) {
+        require(doubles in 0..5)
+        prefs.edit().putInt("pendingStockDoubles", doubles).commit()
     }
 
     // commit() instead of apply(): the app may be killed right after any move.
     fun saveSession(gameId: Long, state: String) {
-        prefs.edit().putLong("gameId", gameId).putString("session", state).commit()
+        prefs.edit().putLong("gameId", gameId).putString("session", state).remove("pendingDeal").commit()
     }
 
     fun savedSession(): Pair<Long, String>? {
@@ -140,22 +187,95 @@ internal class ScoreStore(private val prefs: SharedPreferences) {
         prefs.edit().remove("session").remove("gameId").commit()
     }
 
+    fun savePendingDeal(vorhandSeat: Int, stage: String, deck: Deck, hands: List<List<GameCard>>?) {
+        val state = Properties().apply {
+            setProperty("version", "1")
+            setProperty("stage", stage)
+            setProperty("vorhand", vorhandSeat.toString())
+            setProperty("deck", encodeCards(deck.cards()))
+            hands?.forEachIndexed { index, hand -> setProperty("hand$index", encodeCards(hand)) }
+        }
+        val writer = StringWriter()
+        state.store(writer, null)
+        prefs.edit().putString("pendingDeal", writer.toString()).commit()
+    }
+
+    fun pendingDeal(): PendingDealState? {
+        val saved = prefs.getString("pendingDeal", null) ?: return null
+        return runCatching {
+            val state = Properties().apply { load(StringReader(saved)) }
+            require(state.getProperty("version") == "1")
+            val stage = state.getProperty("stage")
+            require(stage == "CUT" || stage == "KLOPFEN")
+            val hands = if (stage == "KLOPFEN") (0..3).map { index ->
+                decodeCards(state.getProperty("hand$index", ""))
+            } else null
+            val vorhandSeat = state.getProperty("vorhand").toInt()
+            val deckCards = decodeCards(state.getProperty("deck", ""))
+            require(vorhandSeat in 0..3)
+            Deck(deckCards)
+            require(hands == null || hands.size == 4 && hands.all { it.size == 8 }
+                    && hands.flatten().distinct().size == 32)
+            PendingDealState(stage, vorhandSeat, deckCards, hands)
+        }.getOrElse {
+            clearPendingDeal()
+            null
+        }
+    }
+
+    fun clearPendingDeal() {
+        prefs.edit().remove("pendingDeal").commit()
+    }
+
     fun reset() {
         val editor = prefs.edit()
         (0..3).forEach { editor.remove("score$it") }
         editor.remove("games").commit()
     }
+
+    fun learningEntries(): List<LearningJournalEntry> =
+        prefs.getStringSet(LEARNING_JOURNAL_IDS, emptySet()).orEmpty()
+            .mapNotNull { id ->
+                prefs.getString(LEARNING_JOURNAL_ENTRY_PREFIX + id, null)
+                    ?.let { encoded -> runCatching { LearningJournalCodec.decode(encoded) }.getOrNull() }
+            }
+            .sortedByDescending(LearningJournalEntry::createdAtMillis)
+
+    fun saveLearningEntry(entry: LearningJournalEntry) {
+        val existingIds = prefs.getStringSet(LEARNING_JOURNAL_IDS, emptySet()).orEmpty().toSet()
+        val existingEntries = existingIds.mapNotNull { id ->
+            prefs.getString(LEARNING_JOURNAL_ENTRY_PREFIX + id, null)
+                ?.let { encoded -> runCatching { LearningJournalCodec.decode(encoded) }.getOrNull() }
+        }
+        val retainedEntries = (existingEntries.filterNot { it.id() == entry.id() } + entry)
+            .sortedByDescending(LearningJournalEntry::createdAtMillis)
+            .take(MAX_LEARNING_JOURNAL_ENTRIES)
+        val retainedIds = retainedEntries.map(LearningJournalEntry::id).toSet()
+        val editor = prefs.edit()
+        (existingIds - retainedIds).forEach { editor.remove(LEARNING_JOURNAL_ENTRY_PREFIX + it) }
+        retainedEntries.forEach { saved ->
+            editor.putString(LEARNING_JOURNAL_ENTRY_PREFIX + saved.id(), LearningJournalCodec.encode(saved))
+        }
+        check(editor.putStringSet(LEARNING_JOURNAL_IDS, retainedIds).commit()) {
+            "Could not save the learning journal"
+        }
+    }
 }
 
-private class RestoredGame(val gameId: Long, val session: GameSession?, val failed: Boolean)
+private class RestoredGame(
+    val gameId: Long,
+    val session: GameSession?,
+    val pendingDeal: PendingDealState?,
+    val failed: Boolean
+)
 
 private fun restoreSavedGame(store: ScoreStore, genome: PolicyGenome): RestoredGame {
-    val (gameId, state) = store.savedSession() ?: return RestoredGame(0L, null, false)
+    val savedSession = store.savedSession() ?: return RestoredGame(0L, null, store.pendingDeal(), false)
     return try {
-        RestoredGame(gameId, GameSession.restore(state, genome), false)
+        RestoredGame(savedSession.first, GameSession.restore(savedSession.second, genome), null, false)
     } catch (invalid: RuntimeException) {
         store.clearSession()
-        RestoredGame(0L, null, true)
+        RestoredGame(0L, null, store.pendingDeal(), true)
     }
 }
 
@@ -165,8 +285,15 @@ private fun GameScreen(genome: PolicyGenome, store: ScoreStore, share: (String) 
     val restored = remember { restoreSavedGame(store, genome) }
     val restoredSnapshot = remember { restored.session?.snapshot(Suit.EICHEL) }
     var gameId by remember { mutableLongStateOf(restored.gameId) }
-    var pendingDeck by remember { mutableStateOf(shuffledDeck()) }
-    var awaitingCut by remember { mutableStateOf(restored.session == null) }
+    var pendingDeck by remember {
+        mutableStateOf(restored.pendingDeal?.let { Deck(it.deckCards) } ?: shuffledDeck())
+    }
+    var pendingHands by remember { mutableStateOf(restored.pendingDeal?.hands) }
+    var awaitingCut by remember { mutableStateOf(restored.pendingDeal?.stage == "CUT") }
+    var awaitingKlopfen by remember { mutableStateOf(restored.pendingDeal?.stage == "KLOPFEN") }
+    var vorhandSeat by remember {
+        mutableIntStateOf(restored.session?.vorhandSeat() ?: restored.pendingDeal?.vorhandSeat ?: 0)
+    }
     var session by remember { mutableStateOf(restored.session) }
     var snapshot by remember { mutableStateOf(restoredSnapshot) }
     var soloSuit by remember { mutableStateOf(Suit.EICHEL) }
@@ -174,65 +301,167 @@ private fun GameScreen(genome: PolicyGenome, store: ScoreStore, share: (String) 
         mutableIntStateOf(restoredSnapshot?.let { it.completedTricks().size * 4 + it.tableCards().size } ?: 0)
     }
     var clearedTricks by remember { mutableIntStateOf(restoredSnapshot?.completedTricks()?.size ?: 0) }
+    var collectingTrick by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<GameCard?>(null) }
     var showLastTrick by remember { mutableStateOf(false) }
+    var bettingCountdownTenths by remember { mutableIntStateOf(20) }
     var scores by remember { mutableStateOf(store.scores()) }
     var outcome by remember { mutableStateOf<GameSession.Outcome?>(null) }
     var finishedRecord by remember { mutableStateOf<GameRecord?>(null) }
     var settled by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
+    var visibleBidMessage by remember { mutableStateOf<GameSession.BidMessage?>(null) }
+    var bidConversationActive by remember {
+        mutableStateOf(restoredSnapshot?.bidMessages()?.isNotEmpty() == true)
+    }
+    var bidMessageIndex by remember { mutableIntStateOf(0) }
     var importOpen by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf<String?>(null) }
     var notice by remember {
         mutableStateOf(if (restored.failed) "Die gespeicherte Partie konnte nicht geladen werden." else null)
     }
-    var review by remember { mutableStateOf<PostGameAnalyzer.GameReview?>(null) }
+    var reviews by remember { mutableStateOf<List<PostGameAnalyzer.GameReview>>(emptyList()) }
     var reviewRecord by remember { mutableStateOf<GameRecord?>(null) }
+    var learningEntries by remember { mutableStateOf(store.learningEntries()) }
+    var learningJournalOpen by remember { mutableStateOf(false) }
+    var counterfactual by remember { mutableStateOf<PostGameAnalyzer.CounterfactualLine?>(null) }
 
     fun persist(next: GameSession.Snapshot?) {
         snapshot = next
         session?.let { store.saveSession(gameId, it.saveState()) }
     }
 
-    fun newDeal() {
+    fun runSessionAction(label: String, action: (GameSession) -> GameSession.Snapshot) {
+        val activeSession = session ?: return
+        if (busy != null) return
+        busy = label
+        scope.launch {
+            val result = withContext(Dispatchers.Default) {
+                runCatching { action(activeSession) }
+            }
+            busy = null
+            result.onSuccess(::persist).onFailure {
+                notice = "Bietentscheidung fehlgeschlagen: ${it.message}"
+            }
+        }
+    }
+
+    fun deal(cutCards: Int?) {
+        cutCards?.let { pendingDeck.cut(it) }
+        pendingHands = pendingDeck.deal4x8()
+        awaitingCut = false
+        awaitingKlopfen = true
+        store.savePendingDeal(vorhandSeat, "KLOPFEN", pendingDeck, pendingHands)
+    }
+
+    fun finishDeal(humanKlopfen: Boolean) {
+        val hands = pendingHands ?: return
+        pendingHands = null
+        awaitingKlopfen = false
+        val nextGameId = System.currentTimeMillis()
+        val nextVorhandSeat = vorhandSeat
+        val stockDoubles = store.pendingStockDoubles()
+        busy = "Ansage wird vorbereitet …"
+        scope.launch {
+            val result = withContext(Dispatchers.Default) {
+                runCatching { GameSession(hands, genome, nextVorhandSeat, humanKlopfen, stockDoubles) }
+            }
+            busy = null
+            result.onSuccess { created ->
+                gameId = nextGameId
+                session = created
+                persist(created.snapshot(soloSuit))
+            }.onFailure { error ->
+                pendingHands = hands
+                awaitingKlopfen = true
+                notice = "Ansage konnte nicht vorbereitet werden: ${error.message}"
+            }
+        }
+    }
+
+    fun startDeal(advanceVorhand: Boolean) {
         store.clearSession()
+        store.clearPendingDeal()
+        if (advanceVorhand) vorhandSeat = (vorhandSeat + 1) % 4
         pendingDeck = shuffledDeck()
-        awaitingCut = true
+        pendingHands = null
+        awaitingKlopfen = false
         session = null
         snapshot = null
         displayedPlays = 0
         clearedTricks = 0
         selected = null
         showLastTrick = false
+        visibleBidMessage = null
+        bidConversationActive = false
+        bidMessageIndex = 0
         outcome = null
         finishedRecord = null
         settled = false
+        if (GameSession.cutterSeat(vorhandSeat) == 3) {
+            awaitingCut = true
+            store.savePendingDeal(vorhandSeat, "CUT", pendingDeck, null)
+        } else {
+            pendingDeck.cut(Random().nextInt(1, 32))
+            deal(null)
+        }
     }
 
-    fun deal(cutCards: Int?) {
-        cutCards?.let { pendingDeck.cut(it) }
-        val created = GameSession(pendingDeck.deal4x8(), genome)
-        gameId = System.currentTimeMillis()
-        session = created
-        persist(created.snapshot(soloSuit))
-        awaitingCut = false
+    fun newDeal() = startDeal(advanceVorhand = true)
+
+    fun chooseNoGamePolicy(policy: SchafkopfConfig.NoGamePolicy) {
+        val result = session?.selectNoGamePolicy(policy) ?: return
+        if (result == GameSession.NoGameSelectionResult.NOT_IMPLEMENTED) {
+            notice = "Gibts noch ned!"
+            return
+        }
+        store.savePendingStockDoubles(session?.stockDoubles() ?: 0)
+        newDeal()
+        if (result == GameSession.NoGameSelectionResult.STOCK_MAXED) {
+            notice = "Max. Stock erreicht!"
+        }
     }
 
-    fun runReview(record: GameRecord, seat: Int) {
+    fun runReview(record: GameRecord) {
         busy = "Nachkarteln läuft …"
         scope.launch {
             val result = withContext(Dispatchers.Default) {
                 runCatching {
                     val rules = RuleEngine()
                     PostGameAnalyzer(rules, SimpleBot(rules, true, genome), REVIEW_SAMPLES)
-                        .review(record, seat, System.nanoTime())
+                        .reviewAll(record, System.nanoTime())
                 }
             }
             busy = null
             result.onSuccess {
-                review = it
+                reviews = it
                 reviewRecord = record
+                val proposals = PostGameAnalyzer.learningProposals(it)
+                if (proposals.isNotEmpty()) {
+                    val entry = LearningJournalEntry(
+                        UUID.nameUUIDFromBytes(record.toText().toByteArray(Charsets.UTF_8)).toString(),
+                        System.currentTimeMillis(), record.toText(), proposals);
+                    runCatching { store.saveLearningEntry(entry) }
+                        .onSuccess { learningEntries = store.learningEntries() }
+                        .onFailure { notice = "Vorschläge konnten nicht gespeichert werden: ${it.message}" }
+                }
             }.onFailure { notice = "Nachkarteln nicht möglich: ${it.message}" }
+        }
+    }
+
+    fun runCounterfactual(record: GameRecord, playIndex: Int, alternative: GameCard) {
+        busy = "Gegenfaktische Partie wird ausgespielt …"
+        scope.launch {
+            val result = withContext(Dispatchers.Default) {
+                runCatching {
+                    val rules = RuleEngine()
+                    PostGameAnalyzer(rules, SimpleBot(rules, true, genome), REVIEW_SAMPLES)
+                        .simulateAlternative(record, playIndex, alternative)
+                }
+            }
+            busy = null
+            result.onSuccess { counterfactual = it }
+                .onFailure { notice = "Gegenfaktische Partie nicht möglich: ${it.message}" }
         }
     }
 
@@ -248,19 +477,47 @@ private fun GameScreen(genome: PolicyGenome, store: ScoreStore, share: (String) 
     val bidding = stage == GameSession.Stage.BIDDING
     val canPlay = stage == GameSession.Stage.TRICK_PLAY && current.yourTurn() && caughtUp
     val legal = if (canPlay) current?.legalCards().orEmpty() else emptyList()
-    val hand = current?.let(::sortHandForSnapshot).orEmpty()
+    val hand = if (awaitingKlopfen) {
+        pendingHands?.getOrNull(3)?.take(4).orEmpty()
+    } else {
+        current?.let(::sortHandForSnapshot).orEmpty()
+    }
     val eyes = names.map { name ->
         completedTricks.take(clearedTricks).filter { it.winnerName() == name }.sumOf { it.points() }
     }
-    val cardsLeft = names.map { name -> if (current == null) 8 else 8 - shownPlays.count { it.playerName() == name } }
-    val seatCalls = current?.seatCalls().orEmpty()
-    val callerSeat = seatCalls.indexOfLast { it != null && it != "Weiter" }
+    val cardsLeft = names.map { name ->
+        when {
+            awaitingKlopfen -> 4
+            current == null -> 8
+            else -> 8 - shownPlays.count { it.playerName() == name }
+        }
+    }
+    val callerSeat = current?.contractCallerSeat() ?: -1
+    val bidMessagesPending = bidConversationActive || bidMessageIndex < current?.bidMessages().orEmpty().size
 
-    LaunchedEffect(session, allPlays.size) {
+    LaunchedEffect(current?.stage(), current?.bidMessages()?.size) {
+        val messages = current?.bidMessages().orEmpty()
+        if (bidMessageIndex < messages.size) {
+            bidConversationActive = true
+            while (bidMessageIndex < messages.size) {
+                visibleBidMessage = messages[bidMessageIndex]
+                bidMessageIndex += 1
+                delay(700)
+            }
+            visibleBidMessage = null
+            bidConversationActive = false
+        }
+    }
+
+    LaunchedEffect(session, allPlays.size, bidConversationActive, bidMessageIndex) {
+        while (bidConversationActive || bidMessageIndex < current?.bidMessages().orEmpty().size) delay(40)
         while (true) {
             if (displayedPlays - clearedTricks * 4 >= 4) {
-                delay(1200)
+                delay(1_000)
+                collectingTrick = true
+                delay(450)
                 clearedTricks += 1
+                collectingTrick = false
                 continue
             }
             if (displayedPlays >= allPlays.size) {
@@ -272,9 +529,11 @@ private fun GameScreen(genome: PolicyGenome, store: ScoreStore, share: (String) 
         }
     }
 
-    LaunchedEffect(stage, clearedTricks) {
+    LaunchedEffect(stage, clearedTricks, bidConversationActive, bidMessageIndex) {
         val finishedSession = session
-        if (stage == GameSession.Stage.FINISHED && clearedTricks == 8 && !settled && finishedSession != null) {
+        val biddingShown = !bidConversationActive && bidMessageIndex >= current?.bidMessages().orEmpty().size
+        val playFinished = clearedTricks == 8 || current?.contractType() == GameType.SIE
+        if (stage == GameSession.Stage.FINISHED && playFinished && biddingShown && !settled && finishedSession != null) {
             val result = finishedSession.outcome()
             store.settle(gameId, result.seatPoints())
             scores = store.scores()
@@ -288,12 +547,54 @@ private fun GameScreen(genome: PolicyGenome, store: ScoreStore, share: (String) 
         if (!canPlay || card !in legal) return
         selected = null
         showLastTrick = false
-        persist(session?.playHumanCard(card, soloSuit))
+        val chosenSuit = soloSuit
+        runSessionAction("Bots überlegen …") { activeSession ->
+            activeSession.playHumanCard(card, chosenSuit)
+        }
+    }
+
+    fun continueBettingWindow() = persist(session?.continueAfterBettingWindow(soloSuit))
+
+    fun callKontra() {
+        val activeSession = session ?: return
+        if (activeSession.callKontra(activeSession.humanSeat())) {
+            persist(activeSession.snapshot(soloSuit))
+        }
+    }
+
+    fun callRetour() {
+        val activeSession = session ?: return
+        if (activeSession.callRetour(activeSession.humanSeat())) {
+            persist(activeSession.snapshot(soloSuit))
+        }
+    }
+
+    LaunchedEffect(session, current?.tableCards()?.size, current?.bettingWindowOpen(),
+        current?.humanCanCallKontra(), current?.humanCanCallRetour()) {
+        val window = current ?: return@LaunchedEffect
+        if (!window.bettingWindowOpen()) return@LaunchedEffect
+        if (!window.humanCanCallKontra() && !window.humanCanCallRetour()) {
+            continueBettingWindow()
+            return@LaunchedEffect
+        }
+        bettingCountdownTenths = 20
+        repeat(20) {
+            delay(100)
+            bettingCountdownTenths = (bettingCountdownTenths - 1).coerceAtLeast(0)
+        }
+        continueBettingWindow()
+    }
+
+    LaunchedEffect(Unit) {
+        if (restored.session == null && restored.pendingDeal == null) startDeal(advanceVorhand = false)
     }
 
     val status = when {
+        awaitingKlopfen -> "Vier Karten · Klopfen?"
         awaitingCut -> "Neues Spiel – Rückhand hebt ab"
-        bidding -> "Wer spielt?"
+        bidMessagesPending -> "Ansagerunde"
+        current?.stage() == GameSession.Stage.FINISHED -> "Spiel beendet"
+        bidding -> "Ansagen"
         current == null -> ""
         current.contractType() == GameType.RAMSCH -> "Keiner spielt – Ramsch"
         else -> {
@@ -301,6 +602,17 @@ private fun GameScreen(genome: PolicyGenome, store: ScoreStore, share: (String) 
             val verb = if (callerSeat == 3) "spielst" else "spielt"
             "$who $verb ${contractPhrase(current)}"
         }
+    }
+    val stakeMultiplier = session?.stakeMultiplier() ?: 1
+    val statusLabel = if (stakeMultiplier > 1) "$status · Tarif ×$stakeMultiplier" else status
+    val stakeLine = current?.stake()?.let { stake ->
+        listOfNotNull(
+            "${stake.klopferCount()} Klopfer",
+            "Stock ×${stake.stockFactor()}",
+            if (stake.kontra()) "Kontra" else null,
+            if (stake.retour()) "Retour" else null,
+            "Gesamt ×${stake.totalMultiplier()}"
+        ).joinToString(" · ")
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -320,10 +632,14 @@ private fun GameScreen(genome: PolicyGenome, store: ScoreStore, share: (String) 
                             onClick = { menuOpen = false; importOpen = true })
                         finishedRecord?.let { record ->
                             DropdownMenuItem(text = { Text("Letzte Partie nachkarteln") },
-                                onClick = { menuOpen = false; runReview(record, 3) })
+                                onClick = { menuOpen = false; runReview(record) })
                             DropdownMenuItem(text = { Text("Letzte Partie teilen") },
                                 onClick = { menuOpen = false; share(record.toText()) })
                         }
+                        DropdownMenuItem(
+                            text = { Text("Lernjournal (${learningEntries.size})") },
+                            onClick = { menuOpen = false; learningJournalOpen = true }
+                        )
                         DropdownMenuItem(text = { Text("Punktestand zurücksetzen") }, onClick = {
                             menuOpen = false
                             store.reset()
@@ -331,10 +647,11 @@ private fun GameScreen(genome: PolicyGenome, store: ScoreStore, share: (String) 
                         })
                     }
                 }
-                Text(
-                    status, color = Color(0xFFF3EBD8), fontSize = 19.sp, fontFamily = FontFamily.Serif,
-                    textAlign = TextAlign.Center, modifier = Modifier.weight(1f).padding(end = 40.dp)
-                )
+                Column(Modifier.weight(1f).padding(end = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(statusLabel, color = Color(0xFFF3EBD8), fontSize = 19.sp, fontFamily = FontFamily.Serif,
+                        textAlign = TextAlign.Center)
+                    stakeLine?.let { Text(it, color = Color(0xFFCBBFA6), fontSize = 10.sp, textAlign = TextAlign.Center) }
+                }
             }
 
             Box(
@@ -343,17 +660,19 @@ private fun GameScreen(genome: PolicyGenome, store: ScoreStore, share: (String) 
                     .fillMaxWidth()
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
                         selected = null
-                        if (completedTricks.isNotEmpty() && clearedTricks > 0) showLastTrick = !showLastTrick
+                        if (canPlay && completedTricks.isNotEmpty() && clearedTricks > 0) {
+                            showLastTrick = !showLastTrick
+                        }
                     }
             ) {
-                OpponentSeat(names[1], scores[1], cardsLeft[1], eyes[1], seatCalls.getOrNull(1).takeIf { bidding },
-                    active = isActive(current, 1, caughtUp), caller = callerSeat == 1 && !bidding,
+                OpponentSeat(names[1], scores[1], cardsLeft[1], eyes[1], visibleBidMessage?.takeIf { it.seat() == 1 }?.text(),
+                    active = isActive(current, 1, caughtUp), caller = callerSeat == 1 && !bidding && !bidMessagesPending,
                     modifier = Modifier.align(Alignment.TopCenter).padding(top = 18.dp))
-                OpponentSeat(names[0], scores[0], cardsLeft[0], eyes[0], seatCalls.getOrNull(0).takeIf { bidding },
-                    active = isActive(current, 0, caughtUp), caller = callerSeat == 0 && !bidding,
+                OpponentSeat(names[0], scores[0], cardsLeft[0], eyes[0], visibleBidMessage?.takeIf { it.seat() == 0 }?.text(),
+                    active = isActive(current, 0, caughtUp), caller = callerSeat == 0 && !bidding && !bidMessagesPending,
                     modifier = Modifier.align(Alignment.CenterStart).padding(start = 6.dp, bottom = 60.dp))
-                OpponentSeat(names[2], scores[2], cardsLeft[2], eyes[2], seatCalls.getOrNull(2).takeIf { bidding },
-                    active = isActive(current, 2, caughtUp), caller = callerSeat == 2 && !bidding,
+                OpponentSeat(names[2], scores[2], cardsLeft[2], eyes[2], visibleBidMessage?.takeIf { it.seat() == 2 }?.text(),
+                    active = isActive(current, 2, caughtUp), caller = callerSeat == 2 && !bidding && !bidMessagesPending,
                     modifier = Modifier.align(Alignment.CenterEnd).padding(end = 6.dp, bottom = 60.dp))
 
                 if (showLastTrick && clearedTricks > 0) {
@@ -365,7 +684,10 @@ private fun GameScreen(genome: PolicyGenome, store: ScoreStore, share: (String) 
                 } else {
                     TrickArea(
                         visibleTrick.map { names.indexOf(it.playerName()) to it.card() },
-                        Modifier.align(Alignment.Center)
+                        Modifier.align(Alignment.Center),
+                        if (collectingTrick) {
+                            completedTricks.getOrNull(clearedTricks)?.winnerName()?.let(names::indexOf)
+                        } else null
                     )
                     if (trickFull) {
                         val done = completedTricks.getOrNull(clearedTricks)
@@ -381,9 +703,11 @@ private fun GameScreen(genome: PolicyGenome, store: ScoreStore, share: (String) 
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    NamePill("${names[3]}: ${scores[3]}", HumanRed, highlight = canPlay || (bidding && !awaitingCut))
+                    NamePill("${names[3]}: ${formatEuro(scores[3])}", HumanRed,
+                        highlight = canPlay || (bidding && !awaitingCut))
+                    visibleBidMessage?.takeIf { it.seat() == 3 }?.let { SpeechBubble(it.text()) }
                     if (eyes[3] > 0) TrickPile(eyes[3])
-                    if (callerSeat == 3 && !bidding) CallerBadge()
+                    if (callerSeat == 3 && !bidding && !bidMessagesPending) CallerBadge()
                 }
                 if (canPlay) {
                     Caption(if (selected == null) "Du bist dran" else "Nochmal tippen oder nach oben wischen",
@@ -396,13 +720,55 @@ private fun GameScreen(genome: PolicyGenome, store: ScoreStore, share: (String) 
                 onSwipe = ::playCard)
         }
 
-        if (bidding && current != null) {
-            BiddingPanel(current, names, soloSuit,
+        if (bidding && !current.awaitingNoGameChoice() && !bidConversationActive
+            && (current.humanCallPending() || current.humanContractPending())) {
+            BiddingPanel(
+                snapshot = current,
+                names = names,
+                soloSuit = soloSuit,
+                onIntent = { call ->
+                    runSessionAction("Ansagerunde läuft …") { activeSession ->
+                        activeSession.submitHumanIntent(call, soloSuit)
+                    }
+                },
                 onSuit = { suit -> soloSuit = suit; snapshot = session?.snapshot(suit) },
-                onAnnounce = { id -> persist(session?.announce(id, soloSuit)) },
-                onPass = { persist(session?.pass(soloSuit)) },
-                modifier = Modifier.align(Alignment.Center).padding(horizontal = 18.dp))
+                onAnnounce = { id, suit ->
+                    runSessionAction("Vertrag wird geprüft …") { activeSession ->
+                        activeSession.announce(id, suit)
+                    }
+                },
+                onUnavailableOption = { notice = "Gibts noch ned!" },
+                onPass = {
+                    val chosenSuit = soloSuit
+                    runSessionAction("Ansagerunde läuft …") { activeSession ->
+                        activeSession.pass(chosenSuit)
+                    }
+                },
+                modifier = Modifier.align(Alignment.Center).padding(horizontal = 18.dp)
+            )
         }
+
+            if (current?.awaitingNoGameChoice() == true && !bidConversationActive) {
+                NoGamePolicyDialog(onChoose = ::chooseNoGamePolicy)
+            }
+
+            current?.takeIf {
+                it.bettingWindowOpen() && (it.humanCanCallKontra() || it.humanCanCallRetour())
+            }?.let { window ->
+                val isRetour = window.humanCanCallRetour()
+                val action = if (isRetour) ::callRetour else ::callKontra
+                val callName = if (isRetour) "Re" else "Kontra"
+                val remaining = "${bettingCountdownTenths / 10},${bettingCountdownTenths % 10} s"
+                AlertDialog(
+                    onDismissRequest = { },
+                    title = { Text("$callName geben?") },
+                    text = { Text("Noch $remaining") },
+                    confirmButton = {
+                        TextButton(onClick = action) { Text(callName) }
+                    },
+                    containerColor = Color(0xFFF4EEDF)
+                )
+            }
 
         busy?.let { BusyOverlay(it) }
     }
@@ -420,24 +786,73 @@ private fun GameScreen(genome: PolicyGenome, store: ScoreStore, share: (String) 
         )
     }
 
+    if (awaitingKlopfen) {
+        AlertDialog(
+            onDismissRequest = { },
+            title = { Text("Nach den ersten vier Karten") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Möchtest du den Tarif verdoppeln?")
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        hand.forEach { card ->
+                            key(card) { PlayingCard(card, Modifier.size(56.dp, 75.dp)) }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { finishDeal(true) }) { Text("Klopfen") }
+            },
+            dismissButton = {
+                TextButton(onClick = { finishDeal(false) }) { Text("Weiter") }
+            },
+            containerColor = Color(0xFFF4EEDF)
+        )
+    }
+
     outcome?.let { result ->
-        ResultDialog(result, names, scores, contractLine = status,
+        ResultDialog(result, scores,
             canReview = finishedRecord != null,
-            onReview = { finishedRecord?.let { runReview(it, 3) } },
+            onReview = { finishedRecord?.let { runReview(it) } },
             onNext = { newDeal() })
     }
 
     if (importOpen) {
-        ImportGameDialog(onDismiss = { importOpen = false }, onAnalyze = { record, seat ->
+        ImportGameDialog(onDismiss = { importOpen = false }, onAnalyze = { record ->
             importOpen = false
-            runReview(record, seat)
+            runReview(record)
         })
     }
 
-    review?.let { result ->
-        ReviewScreen(result, onClose = { review = null }, onShare = {
-            share((reviewRecord?.toText().orEmpty()) + "\n" + PostGameAnalyzer.report(result))
-        })
+    if (reviews.isNotEmpty()) {
+        ReviewScreen(
+            reviews = reviews,
+            proposalCount = PostGameAnalyzer.learningProposals(reviews).size,
+            onClose = { reviews = emptyList() },
+            onShare = {
+                val recordText = reviewRecord?.toText().orEmpty()
+                val reports = reviews.joinToString("\n") { PostGameAnalyzer.report(it) }
+                share("$recordText\n$reports")
+            },
+            onTryAlternative = { decision, card ->
+                reviewRecord?.let { runCounterfactual(it, decision.playIndex(), card) }
+            }
+        )
+    }
+
+    if (learningJournalOpen) {
+        LearningJournalDialog(
+            entries = learningEntries,
+            onClose = { learningJournalOpen = false },
+            onReplay = { entry, proposal ->
+                learningJournalOpen = false
+                runCounterfactual(entry.gameRecord(), proposal.playIndex(), proposal.suggested())
+            }
+        )
+    }
+
+    counterfactual?.let { line ->
+        CounterfactualDialog(line, onClose = { counterfactual = null })
     }
 
     notice?.let { text ->
@@ -464,13 +879,19 @@ private fun contractPhrase(snapshot: GameSession.Snapshot): String {
     }
 }
 
+private fun formatEuro(cents: Int): String {
+    val absoluteCents = abs(cents.toLong())
+    val sign = if (cents < 0) "−" else ""
+    return "$sign${absoluteCents / 100},${(absoluteCents % 100).toString().padStart(2, '0')} €"
+}
+
 @Composable
 private fun OpponentSeat(
     name: String, score: Int, cards: Int, eyes: Int, call: String?, active: Boolean, caller: Boolean,
     modifier: Modifier = Modifier
 ) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        NamePill("$name: $score", OpponentBlue, highlight = active)
+        NamePill("$name: ${formatEuro(score)}", OpponentBlue, highlight = active)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             FannedBacks(cards)
             if (eyes > 0) TrickPile(eyes)
@@ -481,6 +902,20 @@ private fun OpponentSeat(
                 Text(it, color = Color(0xFF2A2118), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
             }
         }
+    }
+}
+
+@Composable
+private fun SpeechBubble(text: String) {
+    Surface(shape = RoundedCornerShape(8.dp), color = Color(0xFFF8F0DE), shadowElevation = 3.dp) {
+        Text(
+            text,
+            color = Color(0xFF2A2118),
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+        )
     }
 }
 
@@ -531,7 +966,11 @@ private fun Caption(text: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun TrickArea(cards: List<Pair<Int, GameCard>>, modifier: Modifier = Modifier) {
+private fun TrickArea(
+    cards: List<Pair<Int, GameCard>>,
+    modifier: Modifier = Modifier,
+    collectingForSeat: Int? = null
+) {
     Box(modifier.size(230.dp, 270.dp), contentAlignment = Alignment.Center) {
         cards.forEach { (seat, card) ->
             val (dx, dy, angle) = when (seat) {
@@ -540,8 +979,35 @@ private fun TrickArea(cards: List<Pair<Int, GameCard>>, modifier: Modifier = Mod
                 2 -> Triple(60.dp, (-4).dp, 8f)
                 else -> Triple(4.dp, 60.dp, -3f)
             }
+            val source = when (seat) {
+                0 -> (-142).dp to 0.dp
+                1 -> 0.dp to (-165).dp
+                2 -> 142.dp to 0.dp
+                else -> 0.dp to 165.dp
+            }
+            val destination = when (collectingForSeat) {
+                0 -> (-145).dp to 82.dp
+                1 -> 0.dp to (-160).dp
+                2 -> 145.dp to 82.dp
+                3 -> 0.dp to 165.dp
+                else -> dx to dy
+            }
+            var entered by remember(card) { mutableStateOf(false) }
+            LaunchedEffect(card) { entered = true }
+            val animatedX by animateDpAsState(
+                if (entered) destination.first else source.first,
+                animationSpec = tween(360), label = "trick-card-x"
+            )
+            val animatedY by animateDpAsState(
+                if (entered) destination.second else source.second,
+                animationSpec = tween(360), label = "trick-card-y"
+            )
+            val scale = if (collectingForSeat != null) 0.62f else 1f
             key(card) {
-                PlayingCard(card, Modifier.offset(dx, dy).rotate(angle).size(72.dp, 120.dp))
+                PlayingCard(card, Modifier.offset(animatedX, animatedY).rotate(angle).graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }.size(72.dp, 96.dp))
             }
         }
     }
@@ -554,7 +1020,7 @@ private fun HandRow(
 ) {
     BoxWithConstraints(Modifier.fillMaxWidth().height(172.dp).padding(horizontal = 6.dp)) {
         val cardWidth = 80.dp
-        val cardHeight = 132.dp
+        val cardHeight = 107.dp
         if (hand.isEmpty()) return@BoxWithConstraints
         val step = if (hand.size == 1) 0.dp else minOf(cardWidth * 0.98f, (maxWidth - cardWidth) / (hand.size - 1))
         val start = (maxWidth - cardWidth - step * (hand.size - 1)) / 2
@@ -587,61 +1053,247 @@ private fun HandRow(
     }
 }
 
+private enum class BidMenuPage {
+    INTENT,
+    CONTRACTS,
+    SAUSPIEL_SUIT,
+    FARBWENZ_SUIT,
+    SOLO_SUIT,
+    SOLO_TOUT_SUIT
+}
+
 @Composable
 private fun BiddingPanel(
-    snapshot: GameSession.Snapshot, names: List<String>, soloSuit: Suit,
-    onSuit: (Suit) -> Unit, onAnnounce: (String) -> Unit, onPass: () -> Unit, modifier: Modifier = Modifier
+    snapshot: GameSession.Snapshot,
+    names: List<String>,
+    soloSuit: Suit,
+    onIntent: (String) -> Unit,
+    onSuit: (Suit) -> Unit,
+    onAnnounce: (String, Suit) -> Unit,
+    onUnavailableOption: () -> Unit,
+    onPass: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    Surface(modifier, shape = RoundedCornerShape(16.dp), color = Color(0xEB231B14), shadowElevation = 8.dp) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Spielst du?", color = Color(0xFFF3EBD8), fontSize = 20.sp, fontFamily = FontFamily.Serif,
-                fontWeight = FontWeight.Bold)
-            Text(
-                (0..2).joinToString("  ·  ") { "${names[it]}: ${snapshot.seatCalls()[it] ?: "–"}" },
-                color = Color(0xFFCBBFA6), fontSize = 13.sp
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                listOf(Suit.EICHEL, Suit.GRAS, Suit.HERZ, Suit.SCHELLEN).forEach { suit ->
-                    FilterChip(
-                        selected = soloSuit == suit,
-                        onClick = { onSuit(suit) },
-                        label = { Text(suitLabel(suit), fontSize = 12.sp) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            containerColor = Color(0xFF3B3027), labelColor = Color.White,
-                            selectedContainerColor = Gold, selectedLabelColor = Color(0xFF2A2118)
-                        )
-                    )
-                }
+    var page by remember(snapshot.biddingPhase(), snapshot.contractName(), snapshot.humanContractPending()) {
+        mutableStateOf(if (snapshot.biddingPhase() == GameSession.BiddingPhase.INTENT)
+            BidMenuPage.INTENT else BidMenuPage.CONTRACTS)
+    }
+    val options = snapshot.bidOptions()
+    val sauspielOptions = options.filter { it.id().startsWith("SAUSPIEL_") }
+    val unavailableOptions = options.filter { !it.implemented() }
+    val farbwenzEnabled = options.any { it.id().startsWith("FARBWENZ_") && it.enabled() }
+    val wenzEnabled = options.any { it.id() == "WENZ" && it.enabled() }
+    val wenzToutEnabled = options.any { it.id() == "WENZ_TOUT" && it.enabled() }
+    val soloEnabled = options.any { it.id() == "SOLO_${soloSuit.name}" && it.enabled() }
+    val soloToutEnabled = options.any { it.id() == "SOLO_TOUT_${soloSuit.name}" && it.enabled() }
+    val callOrder = (0..3).map { (snapshot.vorhandSeat() + it) % 4 }
+    val nextCaller = callOrder.firstOrNull { snapshot.seatCalls().getOrNull(it) == null }
+    val title = when (page) {
+        BidMenuPage.INTENT -> "Wer spielt?"
+        BidMenuPage.CONTRACTS -> if (snapshot.contractName() == null) "Was willst du spielen?"
+            else "Was überbietest du?"
+        BidMenuPage.SAUSPIEL_SUIT -> "Welche Sau rufst du?"
+        BidMenuPage.FARBWENZ_SUIT -> "Welchen Farbwenz?"
+        BidMenuPage.SOLO_SUIT -> "Welche Solo-Farbe?"
+        BidMenuPage.SOLO_TOUT_SUIT -> "Welche Solo-Farbe als Tout?"
+    }
+
+    Surface(
+        modifier.widthIn(max = 300.dp),
+        shape = RoundedCornerShape(12.dp),
+        color = Color(0xEB231B14),
+        shadowElevation = 8.dp
+    ) {
+        Column(
+            Modifier.padding(horizontal = 12.dp, vertical = 10.dp).heightIn(max = 520.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(title, color = Color(0xFFF3EBD8), fontSize = 19.sp,
+                fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            snapshot.contractName()?.takeIf { page == BidMenuPage.CONTRACTS }?.let {
+                Text("Stehendes Spiel: $it", color = Gold, fontSize = 11.sp,
+                    textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            Text("Farbe gilt für Solo", color = Color(0xFF9C9079), fontSize = 11.sp)
-            snapshot.bidOptions().chunked(2).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    row.forEach { option ->
-                        Button(
-                            onClick = { onAnnounce(option.id()) },
-                            enabled = option.enabled(),
-                            modifier = Modifier.weight(1f).height(44.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Color(0xFFF1E7CF), contentColor = Color(0xFF2A2118),
-                                disabledContainerColor = Color(0xFF4A4038), disabledContentColor = Color(0xFF8E8372)
-                            )
-                        ) { Text(option.label(), fontSize = 13.sp, textAlign = TextAlign.Center) }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                callOrder.chunked(2).forEachIndexed { rowIndex, seats ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        seats.forEachIndexed { columnIndex, seat ->
+                            val position = rowIndex * 2 + columnIndex + 1
+                            val call = snapshot.seatCalls().getOrNull(seat) ?: "–"
+                            Text("$position. ${names[seat]}: $call", Modifier.weight(1f),
+                                color = if (seat == nextCaller) Gold else Color(0xFFCBBFA6),
+                                fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
-                    if (row.size == 1) Box(Modifier.weight(1f))
                 }
             }
-            Button(
-                onClick = onPass,
-                modifier = Modifier.fillMaxWidth().height(46.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Color(0xFF2A2118))
-            ) { Text("Weiter", fontWeight = FontWeight.Bold) }
+
+            when (page) {
+                BidMenuPage.INTENT -> {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (snapshot.humanCanSayDad()) {
+                            BidActionButton("Dad", true, Modifier.weight(1f)) { onIntent("Dad") }
+                        }
+                        if (snapshot.humanCanSayAuch()) {
+                            BidActionButton("Auch", true, Modifier.weight(1f)) { onIntent("Auch") }
+                        }
+                        BidActionButton("Weiter", true, Modifier.weight(1f), highlighted = true, onClick = onPass)
+                    }
+                }
+                BidMenuPage.CONTRACTS -> {
+                    BidActionButton("Farbwenz", farbwenzEnabled, Modifier.fillMaxWidth()) {
+                        page = BidMenuPage.FARBWENZ_SUIT
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        BidActionButton("Wenz", wenzEnabled, Modifier.weight(1f)) {
+                            onAnnounce("WENZ", soloSuit)
+                        }
+                        BidActionButton("Tout", wenzToutEnabled, Modifier.weight(1f)) {
+                            onAnnounce("WENZ_TOUT", soloSuit)
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        BidActionButton("Solo", soloEnabled, Modifier.weight(1f)) {
+                            page = BidMenuPage.SOLO_SUIT
+                        }
+                        BidActionButton("Tout", soloToutEnabled, Modifier.weight(1f)) {
+                            page = BidMenuPage.SOLO_TOUT_SUIT
+                        }
+                    }
+                    BidActionButton("Sauspiel", sauspielOptions.any { it.enabled() }, Modifier.fillMaxWidth()) {
+                        page = BidMenuPage.SAUSPIEL_SUIT
+                    }
+                    unavailableOptions.chunked(2).forEach { row ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            row.forEach { option ->
+                                BidActionButton(option.label(), true, Modifier.weight(1f),
+                                    onClick = onUnavailableOption)
+                            }
+                            if (row.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
+                    BidActionButton("weg!", true, Modifier.fillMaxWidth(), onClick = onPass)
+                }
+                else -> {
+                    val choices = if (page == BidMenuPage.SAUSPIEL_SUIT) {
+                        sauspielOptions.mapNotNull { option ->
+                            val suitName = option.id().removePrefix("SAUSPIEL_")
+                            runCatching { Suit.valueOf(suitName) }.getOrNull()?.let { it to option }
+                        }
+                    } else {
+                        Suit.values().map { suit ->
+                            val optionId = when (page) {
+                                BidMenuPage.FARBWENZ_SUIT -> "FARBWENZ_${suit.name}"
+                                BidMenuPage.SOLO_TOUT_SUIT -> "SOLO_TOUT_${suit.name}"
+                                BidMenuPage.SOLO_SUIT -> "SOLO_${suit.name}"
+                                else -> ""
+                            }
+                            suit to options.firstOrNull { it.id() == optionId }
+                        }
+                    }
+                    choices.chunked(2).forEach { row ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            row.forEach { (suit, option) ->
+                                SuitChoiceCard(
+                                    suit = suit,
+                                    label = if (page == BidMenuPage.SAUSPIEL_SUIT) "Sauspiel · ${suitLabel(suit)}"
+                                        else suitLabel(suit),
+                                    enabled = option?.enabled() == true && option.implemented(),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    if (option?.implemented() == true) onAnnounce(option.id(), suit)
+                                }
+                            }
+                            if (row.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
+                    BidActionButton("Zurück", true, Modifier.fillMaxWidth()) {
+                        page = BidMenuPage.CONTRACTS
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
+private fun BidActionButton(
+    label: String,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    highlighted: Boolean = false,
+    onClick: () -> Unit
+) {
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.height(40.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = if (highlighted) Gold else Color(0xFFF1E7CF),
+            contentColor = Color(0xFF2A2118),
+            disabledContainerColor = Color(0xFF4A4038),
+            disabledContentColor = Color(0xFF8E8372)
+        ),
+        shape = RoundedCornerShape(6.dp)
+    ) {
+        Text(label, fontSize = 13.sp, textAlign = TextAlign.Center, maxLines = 1,
+            overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun SuitChoiceCard(
+    suit: Suit,
+    label: String,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier.clip(RoundedCornerShape(8.dp))
+            .background(Color(0xFF3B3027))
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(vertical = 5.dp, horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        PlayingCard(GameCard(suit, Rank.SAU), Modifier.size(54.dp, 82.dp), dimmed = !enabled)
+        Text(label, color = if (enabled) Color.White else Color(0xFF8E8372),
+            fontSize = 10.sp, textAlign = TextAlign.Center, maxLines = 1,
+            overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun NoGamePolicyDialog(onChoose: (SchafkopfConfig.NoGamePolicy) -> Unit) {
+    AlertDialog(
+        onDismissRequest = { },
+        title = { Text("Keiner spielt") },
+        text = {
+            Column {
+                SchafkopfConfig.NoGamePolicy.values().forEach { policy ->
+                    TextButton(onClick = { onChoose(policy) }) {
+                        Text(when (policy) {
+                            SchafkopfConfig.NoGamePolicy.STOCK -> "Stock"
+                            SchafkopfConfig.NoGamePolicy.ZAMMWERFEN -> "Zusammenwerfen / neu geben"
+                            SchafkopfConfig.NoGamePolicy.RAMSCH -> "Ramsch"
+                            SchafkopfConfig.NoGamePolicy.KREUZBOCK -> "Kreuzbock"
+                            SchafkopfConfig.NoGamePolicy.MUSS_SPIEL -> "Muss-Spiel"
+                        })
+                    }
+                }
+            }
+        },
+        confirmButton = { },
+        containerColor = Color(0xFFF4EEDF)
+    )
+}
+
+@Composable
 private fun ResultDialog(
-    result: GameSession.Outcome, names: List<String>, scores: List<Int>, contractLine: String,
+    result: GameSession.Outcome, scores: List<Int>,
     canReview: Boolean, onReview: () -> Unit, onNext: () -> Unit
 ) {
     val background = if (result.humanWon()) Color(0xFF2E6B3A) else Color(0xFF8E2A24)
@@ -650,17 +1302,22 @@ private fun ResultDialog(
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(if (result.humanWon()) "Gewonnen!" else "Verloren", color = Color.White, fontSize = 28.sp,
                     fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold)
-                Text(contractLine, color = Color(0xFFF3EBD8))
+                Text(result.contractName(), color = Color(0xFFF3EBD8))
                 Text("Deine Partei: ${result.humanPartyEyes()} Augen", color = Color.White, fontWeight = FontWeight.SemiBold)
                 Text(result.description(), color = Color(0xFFE8DCC4), fontSize = 12.sp)
                 Column(Modifier.padding(vertical = 6.dp)) {
-                    names.forEachIndexed { seat, name ->
+                    result.seatOutcomes().forEachIndexed { seat, playerResult ->
                         val points = result.seatPoints()[seat]
                         Row(Modifier.fillMaxWidth()) {
-                            Text(name, color = Color.White, modifier = Modifier.weight(1f))
-                            Text(if (points > 0) "+$points" else "$points", color = Color.White,
-                                fontWeight = FontWeight.Bold, modifier = Modifier.width(60.dp), textAlign = TextAlign.End)
-                            Text("${scores[seat]}", color = Color(0xFFE8DCC4), modifier = Modifier.width(70.dp),
+                            Column(Modifier.weight(1f)) {
+                                Text(playerResult.name(), color = Color.White)
+                                Text("${playerResult.eyes()} Augen · ${if (playerResult.won()) "Gewonnen" else "Verloren"}",
+                                    color = Color(0xFFE8DCC4), fontSize = 12.sp)
+                            }
+                            Text(if (points > 0) "+${formatEuro(points)}" else formatEuro(points),
+                                color = Color.White, fontWeight = FontWeight.Bold,
+                                modifier = Modifier.width(78.dp), textAlign = TextAlign.End)
+                            Text(formatEuro(scores[seat]), color = Color(0xFFE8DCC4), modifier = Modifier.width(70.dp),
                                 textAlign = TextAlign.End)
                         }
                     }
@@ -746,9 +1403,11 @@ private fun sortHandForSnapshot(snapshot: GameSession.Snapshot): List<GameCard> 
         GameType.BETTEL -> BettelContract(player)
         GameType.RAMSCH -> RamschContract()
         GameType.KREUZBOCK -> KreuzbockContract()
+        GameType.SIE -> RufspielContract(player, Suit.EICHEL)
         null -> RufspielContract(player, Suit.EICHEL)
     }
-    return HandDisplayOrder.sortForContract(snapshot.hand(), contract)
+    val contractClosed = snapshot.stage() != GameSession.Stage.BIDDING && snapshot.contractType() != null
+    return HandDisplayOrder.sortForStage(snapshot.hand(), contract, contractClosed)
 }
 
 internal fun suitLabel(suit: Suit): String = when (suit) {

@@ -1,6 +1,7 @@
 package schafkopf.state;
 
 import schafkopf.ai.BiddingAdvisor;
+import schafkopf.ai.DecisionInformation;
 import schafkopf.ai.GameBiddingAdvisor;
 import schafkopf.ai.SimpleBot;
 import schafkopf.ai.policy.ContractValueModel;
@@ -8,16 +9,19 @@ import schafkopf.ai.policy.PolicyGenome;
 import schafkopf.config.SchafkopfConfig;
 import schafkopf.economy.Tariff;
 import schafkopf.model.BettelContract;
+import schafkopf.model.BettingState;
 import schafkopf.model.Card;
 import schafkopf.model.GameContract;
 import schafkopf.model.GameType;
 import schafkopf.model.GeierContract;
 import schafkopf.model.KreuzbockContract;
+import schafkopf.model.Personality;
 import schafkopf.model.PlayedCard;
 import schafkopf.model.Player;
 import schafkopf.model.RamschContract;
 import schafkopf.model.Rank;
 import schafkopf.model.RufspielContract;
+import schafkopf.model.SieContract;
 import schafkopf.model.SoloContract;
 import schafkopf.model.Suit;
 import schafkopf.model.Trick;
@@ -41,7 +45,22 @@ public final class GameSession {
         FINISHED
     }
 
-    public record BidOption(String id, String label, boolean enabled) {
+    public enum BiddingPhase {
+        INTENT,
+        CONTRACT
+    }
+
+    public record BidOption(String id, String label, boolean enabled, boolean implemented) {
+    }
+
+    public enum NoGameSelectionResult {
+        STOCK_ADDED,
+        STOCK_MAXED,
+        ZAMMWERFEN,
+        NOT_IMPLEMENTED
+    }
+
+    public record BidMessage(int seat, String text) {
     }
 
     public record TableCard(String playerName, Card card) {
@@ -58,6 +77,8 @@ public final class GameSession {
 
     public record Snapshot(
             Stage stage,
+            BiddingPhase biddingPhase,
+            int vorhandSeat,
             int trickNumber,
             String contractName,
             GameType contractType,
@@ -73,7 +94,18 @@ public final class GameSession {
             TrickSnapshot lastCompletedTrick,
             List<BidOption> bidOptions,
             List<TrickSnapshot> completedTricks,
-            List<String> seatCalls
+                List<String> seatCalls,
+                List<BidMessage> bidMessages,
+                boolean humanCallPending,
+                boolean humanCanSayDad,
+                boolean humanCanSayAuch,
+                boolean humanContractPending,
+                boolean awaitingNoGameChoice,
+                BettingState.StakeBreakdown stake,
+                boolean bettingWindowOpen,
+                boolean humanCanCallKontra,
+                boolean humanCanCallRetour,
+                int contractCallerSeat
     ) {
         public Snapshot {
             hand = List.copyOf(hand);
@@ -83,12 +115,20 @@ public final class GameSession {
             bidOptions = List.copyOf(bidOptions);
             completedTricks = List.copyOf(completedTricks);
             seatCalls = java.util.Collections.unmodifiableList(new ArrayList<>(seatCalls));
+            bidMessages = List.copyOf(bidMessages);
         }
     }
 
     private static final int HUMAN_SEAT = 3;
-    private static final String SAUSPIEL_PREFIX = "SAUSPIEL_";
-    private static final String FARBWENZ_PREFIX = "FARBWENZ_";
+    private static final String CALL_PLAY = "Dad";
+    private static final String CALL_AGREE = "Auch";
+    private static final String CALL_PASS = "Weiter";
+    private static final String CALL_WITHDRAW = "weg!";
+    private static final String DEFAULT_FALSE = "false";
+    private static final String SAUSPIEL_OPTION_PREFIX = "SAUSPIEL_";
+    private static final String FARBWENZ_OPTION_PREFIX = "FARBWENZ_";
+    private static final List<Personality> BOT_PERSONALITIES = List.of(
+            Personality.MAURER, Personality.SOLIDE, Personality.ZOCKER);
     private static final Set<GameType> SUPPORTED_BID_TYPES = Set.of(
             GameType.RUFSPIEL, GameType.FARBWENZ, GameType.FARBSOLO, GameType.WENZ);
 
@@ -101,8 +141,17 @@ public final class GameSession {
     private final BiddingAdvisor rufspielAdvisor;
     private GameContract currentBid;
     private Stage stage = Stage.BIDDING;
+    private BiddingPhase biddingPhase = BiddingPhase.INTENT;
     private String message;
     private final String[] seatCalls = new String[4];
+    private final List<BidMessage> bidMessages = new ArrayList<>();
+    private boolean humanCallPending;
+    private String previousHumanCall;
+    private boolean humanContractPending;
+    private int contractBiddingIndex;
+    private boolean awaitingNoGameChoice;
+    private boolean bettingWindowOpen;
+    private int bettingWindowHandledCardCount = -1;
     private final List<List<Card>> initialHands;
     private final int vorhandSeat;
 
@@ -112,10 +161,28 @@ public final class GameSession {
 
     /** @param vorhandSeat seat left of the dealer: bids first and leads the first trick */
     public GameSession(List<List<Card>> hands, PolicyGenome genome, int vorhandSeat) {
-        this(hands, genome, vorhandSeat, true);
+        this(hands, genome, vorhandSeat, true, false, 0);
     }
 
-    private GameSession(List<List<Card>> hands, PolicyGenome genome, int vorhandSeat, boolean runBidding) {
+    public GameSession(List<List<Card>> hands, PolicyGenome genome, int vorhandSeat, boolean humanKlopfen) {
+        this(hands, genome, vorhandSeat, true, humanKlopfen, 0);
+    }
+
+    public GameSession(
+            List<List<Card>> hands, PolicyGenome genome, int vorhandSeat,
+            boolean humanKlopfen, int pendingStockDoubles
+    ) {
+        this(hands, genome, vorhandSeat, true, humanKlopfen, pendingStockDoubles);
+    }
+
+    private GameSession(
+            List<List<Card>> hands,
+            PolicyGenome genome,
+            int vorhandSeat,
+            boolean runBidding,
+            boolean humanKlopfen,
+            int pendingStockDoubles
+    ) {
         if (vorhandSeat < 0 || vorhandSeat > 3) {
             throw new IllegalArgumentException("Vorhand must be seat 0-3");
         }
@@ -125,6 +192,9 @@ public final class GameSession {
         if (hands.size() != 4 || hands.stream().anyMatch(hand -> hand.size() != 8)
                 || hands.stream().flatMap(List::stream).distinct().count() != 32) {
             throw new IllegalArgumentException("A game session requires four unique eight-card hands");
+        }
+        if (pendingStockDoubles < 0 || pendingStockDoubles > 5) {
+            throw new IllegalArgumentException("pendingStockDoubles must be between 0 and 5");
         }
 
         players = List.of(
@@ -139,12 +209,36 @@ public final class GameSession {
         game = new SchafkopfGame(players, rules, bot, SchafkopfConfig.defaults());
         game.setLogger(ignored -> { });
         game.setCustomHands(hands);
-        game.enableDecisionAnalysis(8);
+        if (pendingStockDoubles > 0) {
+            game.bettingState().applyStock(1 << pendingStockDoubles);
+        }
         biddingAdvisor = new GameBiddingAdvisor(
                 rules, genome, ignored -> { }, ContractValueModel.empty());
         rufspielAdvisor = new BiddingAdvisor(rules, genome, ignored -> { }, ContractValueModel.empty());
         if (runBidding) {
-            runBotBidding(true);
+            applyBotKlopfen(genome);
+            if (humanKlopfen) {
+                game.bettingState().applyDouble(human);
+            }
+            runBotIntent(true);
+            humanCallPending = true;
+            if (SieContract.canAnnounce(human)) {
+                submitHumanIntent(hasPriorInterestedSeat(HUMAN_SEAT) ? CALL_AGREE : CALL_PLAY, Suit.EICHEL);
+            }
+        }
+    }
+
+    private void applyBotKlopfen(PolicyGenome genome) {
+        if (!SchafkopfConfig.defaults().klopfenEnabled()) {
+            return;
+        }
+        BiddingAdvisor advisor = new BiddingAdvisor(rules, genome, ignored -> { }, ContractValueModel.empty());
+        int cardsToCheck = SchafkopfConfig.defaults().klopfenAfterCards();
+        for (Player player : players) {
+            if (!player.equals(human)
+                    && advisor.shouldKlopfen(player, player.hand().subList(0, cardsToCheck), rules)) {
+                game.bettingState().applyDouble(player);
+            }
         }
     }
 
@@ -167,9 +261,10 @@ public final class GameSession {
      */
     public String saveState() {
         Properties state = new Properties();
-        state.setProperty("version", "1");
+        state.setProperty("version", "3");
         state.setProperty("vorhand", String.valueOf(vorhandSeat));
         state.setProperty("stage", stage.name());
+        state.setProperty("biddingPhase", biddingPhase.name());
         state.setProperty("hands", String.join("|", initialHands.stream().map(GameSession::encodeCards).toList()));
         List<String> calls = new ArrayList<>();
         for (String call : seatCalls) {
@@ -183,6 +278,22 @@ public final class GameSession {
         game.currentTrickCards().forEach(played -> plays.add(played.card()));
         state.setProperty("plays", encodeCards(plays));
         state.setProperty("message", message == null ? "" : message);
+        state.setProperty("multiplier", Integer.toString(game.bettingState().multiplier()));
+        BettingState.StakeBreakdown stake = game.bettingState().breakdown();
+        state.setProperty("stockFactor", Integer.toString(stake.stockFactor()));
+        state.setProperty("klopferIds", String.join(",", stake.klopferIds()));
+        state.setProperty("additionalKlopfer", Integer.toString(stake.additionalKlopfer()));
+        state.setProperty("kontra", Boolean.toString(stake.kontra()));
+        state.setProperty("retour", Boolean.toString(stake.retour()));
+        state.setProperty("humanCallPending", Boolean.toString(humanCallPending));
+        state.setProperty("previousHumanCall", previousHumanCall == null ? "" : previousHumanCall);
+        state.setProperty("humanContractPending", Boolean.toString(humanContractPending));
+        state.setProperty("contractBiddingIndex", Integer.toString(contractBiddingIndex));
+        state.setProperty("awaitingNoGameChoice", Boolean.toString(awaitingNoGameChoice));
+        state.setProperty("bettingWindowOpen", Boolean.toString(bettingWindowOpen));
+        state.setProperty("bettingWindowHandledCardCount", Integer.toString(bettingWindowHandledCardCount));
+        state.setProperty("bidMessages", String.join("|", bidMessages.stream()
+            .map(entry -> entry.seat() + ";" + entry.text()).toList()));
         StringWriter writer = new StringWriter();
         try {
             state.store(writer, null);
@@ -194,34 +305,136 @@ public final class GameSession {
 
     /** Rebuilds a session saved with {@link #saveState()}; fails if the saved game is inconsistent. */
     public static GameSession restore(String saved, PolicyGenome genome) {
-        Properties state = new Properties();
-        try {
-            state.load(new StringReader(saved));
-        } catch (IOException invalid) {
-            throw new IllegalArgumentException("Unreadable saved game", invalid);
-        }
-        if (!"1".equals(state.getProperty("version"))) {
+        Properties state = readSavedProperties(saved);
+        String version = state.getProperty("version");
+        if (!"1".equals(version) && !"2".equals(version) && !"3".equals(version)) {
             throw new IllegalArgumentException("Unsupported saved game version");
         }
         List<List<Card>> hands = java.util.Arrays.stream(state.getProperty("hands", "").split("\\|", -1))
                 .map(GameSession::decodeCards)
                 .toList();
         GameSession session = new GameSession(hands, genome,
-                Integer.parseInt(state.getProperty("vorhand", "0")), false);
+            Integer.parseInt(state.getProperty("vorhand", "0")), false, false, 0);
+        restoreBettingState(session, state, version);
+        restoreBiddingState(session, state, version);
+        restoreGameState(session, state);
+        return session;
+    }
+
+    private static Properties readSavedProperties(String saved) {
+        Properties state = new Properties();
+        try {
+            state.load(new StringReader(saved));
+            return state;
+        } catch (IOException invalid) {
+            throw new IllegalArgumentException("Unreadable saved game", invalid);
+        }
+    }
+
+    private static void restoreBettingState(GameSession session, Properties state, String version) {
+        BettingState bettingState = session.game.bettingState();
+        int savedMultiplier = Integer.parseInt(state.getProperty("multiplier", "1"));
+        if ("1".equals(version)) {
+            bettingState.restoreLegacyMultiplier(savedMultiplier);
+            return;
+        }
+        restoreKlopfers(session, state, bettingState);
+        int stockFactor = Integer.parseInt(state.getProperty("stockFactor", "1"));
+        if (stockFactor > 1) {
+            bettingState.applyStock(stockFactor);
+        }
+        if (Boolean.parseBoolean(state.getProperty("kontra", DEFAULT_FALSE))) {
+            bettingState.callKontra();
+        }
+        if (Boolean.parseBoolean(state.getProperty("retour", DEFAULT_FALSE))) {
+            bettingState.callRetour();
+        }
+        if (savedMultiplier != bettingState.multiplier()) {
+            throw new IllegalArgumentException("Saved stake breakdown does not match total multiplier");
+        }
+    }
+
+    private static void restoreKlopfers(GameSession session, Properties state, BettingState bettingState) {
+        String savedKlopfers = state.getProperty("klopferIds", "");
+        if (!savedKlopfers.isEmpty()) {
+            for (String id : savedKlopfers.split(",")) {
+                Player player = session.players.stream().filter(seated -> seated.id().equals(id))
+                        .findFirst().orElseThrow(() -> new IllegalArgumentException("Unknown klopfer: " + id));
+                if (!bettingState.applyDouble(player)) {
+                    throw new IllegalArgumentException("Duplicate klopfer: " + id);
+                }
+            }
+        }
+        int additionalKlopfer = Integer.parseInt(state.getProperty("additionalKlopfer", "0"));
+        for (int index = 0; index < additionalKlopfer; index++) {
+            bettingState.applyDouble();
+        }
+    }
+
+    private static void restoreBiddingState(GameSession session, Properties state, String version) {
         String[] calls = state.getProperty("calls", "").split("\\|", -1);
         for (int seat = 0; seat < Math.min(calls.length, 4); seat++) {
-            session.seatCalls[seat] = calls[seat].isEmpty() ? null : calls[seat];
+            session.seatCalls[seat] = calls[seat].isEmpty() ? null : normalizeLegacyCall(calls[seat]);
         }
+        session.humanCallPending = Boolean.parseBoolean(state.getProperty("humanCallPending", DEFAULT_FALSE));
+        session.awaitingNoGameChoice = Boolean.parseBoolean(state.getProperty("awaitingNoGameChoice", DEFAULT_FALSE));
+        session.bettingWindowOpen = Boolean.parseBoolean(state.getProperty("bettingWindowOpen", DEFAULT_FALSE));
+        session.bettingWindowHandledCardCount = Integer.parseInt(
+            state.getProperty("bettingWindowHandledCardCount", "-1"));
+        String previousCall = state.getProperty("previousHumanCall", "");
+        session.previousHumanCall = previousCall.isEmpty() ? null : previousCall;
+        String encodedMessages = state.getProperty("bidMessages", "");
+        if (!encodedMessages.isEmpty()) {
+            for (String encoded : encodedMessages.split("\\|")) {
+                String[] parts = encoded.split(";", 2);
+                session.bidMessages.add(new BidMessage(Integer.parseInt(parts[0]), normalizeLegacyCall(parts[1])));
+            }
+        }
+        if ("3".equals(version)) {
+            session.biddingPhase = BiddingPhase.valueOf(
+                    state.getProperty("biddingPhase", BiddingPhase.INTENT.name()));
+            session.humanContractPending = Boolean.parseBoolean(
+                    state.getProperty("humanContractPending", DEFAULT_FALSE));
+            session.contractBiddingIndex = Integer.parseInt(state.getProperty("contractBiddingIndex", "0"));
+        } else {
+            boolean savedBid = !state.getProperty("bid", "").isEmpty();
+            session.biddingPhase = savedBid ? BiddingPhase.CONTRACT : BiddingPhase.INTENT;
+            session.humanCallPending = !savedBid && session.seatCalls[HUMAN_SEAT] == null;
+            session.humanContractPending = savedBid && Stage.BIDDING.name().equals(state.getProperty("stage"));
+        }
+    }
+
+    private static String normalizeLegacyCall(String call) {
+        return switch (call) {
+            case "Spiele!" -> CALL_PLAY;
+            case "Auch!!", "Auch!" -> CALL_AGREE;
+            default -> call;
+        };
+    }
+
+    private static void restoreGameState(GameSession session, Properties state) {
         session.currentBid = session.decodeContract(state.getProperty("bid", ""));
         String savedMessage = state.getProperty("message", "");
         session.message = savedMessage.isEmpty() ? null : savedMessage;
         Stage savedStage = Stage.valueOf(state.getProperty("stage"));
+        if (savedStage == Stage.BIDDING && session.biddingPhase == BiddingPhase.CONTRACT
+                && !"3".equals(state.getProperty("version"))) {
+            session.migrateLegacyContractBid();
+        }
         if (savedStage != Stage.BIDDING) {
             GameContract contract = session.decodeContract(state.getProperty("contract", ""));
             if (contract == null) {
                 throw new IllegalArgumentException("Saved game has no contract");
             }
             session.game.setupContract(contract);
+            if (contract.gameType() == GameType.SIE) {
+                if (savedStage != Stage.FINISHED || !state.getProperty("plays", "").isEmpty()) {
+                    throw new IllegalArgumentException("Saved Sie must be finished without card plays");
+                }
+                session.game.finishSie();
+                session.stage = Stage.FINISHED;
+                return;
+            }
             session.game.startTrickPlay(session.players.get(session.vorhandSeat));
             session.stage = Stage.TRICK_PLAY;
             for (Card card : decodeCards(state.getProperty("plays", ""))) {
@@ -229,11 +442,10 @@ public final class GameSession {
             }
             if (session.game.phase() == Phase.FINISHED) {
                 session.stage = Stage.FINISHED;
-            } else {
+            } else if (!session.bettingWindowOpen) {
                 session.advanceBots();
             }
         }
-        return session;
     }
 
     private static String encodeCards(List<Card> cards) {
@@ -278,6 +490,7 @@ public final class GameSession {
             case BETTEL -> new BettelContract(caller);
             case RAMSCH -> new RamschContract();
             case KREUZBOCK -> new KreuzbockContract();
+            case SIE -> new SieContract(caller);
         };
     }
 
@@ -303,6 +516,8 @@ public final class GameSession {
 
         return new Snapshot(
                 stage,
+            biddingPhase,
+                vorhandSeat,
                 game.currentTrickNumber(),
             activeContract == null ? null : activeContract.displayName(),
             activeContract == null ? null : activeContract.gameType(),
@@ -317,9 +532,22 @@ public final class GameSession {
                 tableCards,
                 seats,
                 lastCompletedTrick,
-                stage == Stage.BIDDING ? bidOptions(selectedSoloSuit) : List.of(),
+                stage == Stage.BIDDING && biddingPhase == BiddingPhase.CONTRACT && humanContractPending
+                    ? bidOptions(selectedSoloSuit) : List.of(),
                 completedTricks,
-                java.util.Arrays.asList(seatCalls.clone()));
+                java.util.Arrays.asList(seatCalls.clone()),
+                bidMessages,
+                humanCallPending,
+                humanCallPending && !hasPriorInterestedSeat(HUMAN_SEAT),
+                humanCallPending && hasPriorInterestedSeat(HUMAN_SEAT),
+                humanContractPending,
+                awaitingNoGameChoice,
+                game.bettingState().breakdown(),
+                bettingWindowOpen,
+                canCallKontra(HUMAN_SEAT),
+                canCallRetour(HUMAN_SEAT),
+                activeContract == null || activeContract.caller() == null
+                    ? -1 : players.indexOf(activeContract.caller()));
     }
 
     private static TrickSnapshot trickSnapshot(Trick trick) {
@@ -334,9 +562,32 @@ public final class GameSession {
         return HUMAN_SEAT;
     }
 
-    public record Outcome(boolean humanWon, int humanPartyEyes, List<Integer> seatPoints, String description) {
+    public int stakeMultiplier() {
+        return game.bettingState().multiplier();
+    }
+
+    public BettingState.StakeBreakdown stakeBreakdown() {
+        return game.bettingState().breakdown();
+    }
+
+    public int stockDoubles() {
+        return game.bettingState().stockDoubles();
+    }
+
+    public record SeatOutcome(String name, int eyes, boolean won) {
+    }
+
+    public record Outcome(
+            boolean humanWon,
+            int humanPartyEyes,
+            List<Integer> seatPoints,
+            List<SeatOutcome> seatOutcomes,
+            String contractName,
+            String description
+    ) {
         public Outcome {
             seatPoints = List.copyOf(seatPoints);
+            seatOutcomes = List.copyOf(seatOutcomes);
         }
     }
 
@@ -345,6 +596,7 @@ public final class GameSession {
         GameResult result = game.result();
         int perPlayer = new Tariff(SchafkopfConfig.defaults()).calculatePayment(game).totalCentsPerPlayer();
         List<Integer> seatPoints = new ArrayList<>();
+        List<SeatOutcome> seatOutcomes = new ArrayList<>();
         for (Player player : players) {
             boolean callerSide = result.callerTeam().contains(player);
             List<Player> ownSide = callerSide ? result.callerTeam() : result.defenderTeam();
@@ -353,11 +605,13 @@ public final class GameSession {
             // In a 2:2 game every loser pays one winner; a single player settles with each opponent.
             int multiplier = ownSide.size() == otherSide.size() ? 1 : otherSide.size();
             seatPoints.add(perPlayer * multiplier * (won ? 1 : -1));
+            seatOutcomes.add(new SeatOutcome(player.name(), player.totalAugen(), won));
         }
         boolean humanCallerSide = result.callerTeam().contains(human);
         return new Outcome(humanCallerSide == result.callerTeamWon(),
                 humanCallerSide ? result.callerTeamAugen() : result.defenderTeamAugen(),
-                seatPoints, new Tariff(SchafkopfConfig.defaults()).calculatePayment(game).description());
+                seatPoints, seatOutcomes, game.gameContract().displayName(),
+                new Tariff(SchafkopfConfig.defaults()).calculatePayment(game).description());
     }
 
     public SchafkopfGame finishedGame() {
@@ -380,31 +634,93 @@ public final class GameSession {
 
     public Snapshot announce(String optionId, Suit selectedSoloSuit) {
         requireStage(Stage.BIDDING);
+        if (biddingPhase != BiddingPhase.CONTRACT || !humanContractPending) {
+            throw new IllegalStateException("The human is not choosing a contract");
+        }
         GameContract candidate = contractFor(optionId);
         if (candidate == null || !biddingRules.canAnnounce(candidate, currentBid)) {
             throw new IllegalArgumentException("That contract cannot overbid the current announcement");
         }
-        String call = currentBid == null ? "Spiele!" : "Auch!!";
         currentBid = candidate;
+        bidMessages.add(new BidMessage(HUMAN_SEAT, contractLabel(candidate) + "!"));
+        humanContractPending = false;
+        contractBiddingIndex++;
+        runContractBidding();
+        return snapshot(selectedSoloSuit);
+    }
+
+    public Snapshot submitHumanIntent(String call, Suit selectedSoloSuit) {
+        requireStage(Stage.BIDDING);
+        if (biddingPhase != BiddingPhase.INTENT || !humanCallPending) {
+            throw new IllegalStateException("The human is not choosing an intent call");
+        }
+        boolean previousPlayerWantsToPlay = hasPriorInterestedSeat(HUMAN_SEAT);
+        if (call.equals(CALL_PLAY) && previousPlayerWantsToPlay
+                || call.equals(CALL_AGREE) && !previousPlayerWantsToPlay
+                || !List.of(CALL_PLAY, CALL_AGREE, CALL_PASS).contains(call)) {
+            throw new IllegalArgumentException("Invalid intent call for the current bidding position");
+        }
         seatCalls[HUMAN_SEAT] = call;
-        runBotBidding(false);
-        message = currentBid == candidate
-            ? "Du sagst " + call
-            : currentBid.caller().name() + " sagt Auch!!";
-        startGame(currentBid);
+        bidMessages.add(new BidMessage(HUMAN_SEAT, call));
+        humanCallPending = false;
+        previousHumanCall = null;
+        runBotIntent(false);
+        biddingPhase = BiddingPhase.CONTRACT;
+        contractBiddingIndex = 0;
+        runContractBidding();
+        return snapshot(selectedSoloSuit);
+    }
+
+    public Snapshot prepareHumanPlay(Suit selectedSoloSuit) {
+        requireStage(Stage.BIDDING);
+        return snapshot(selectedSoloSuit);
+    }
+
+    public Snapshot cancelHumanPlay(Suit selectedSoloSuit) {
+        requireStage(Stage.BIDDING);
         return snapshot(selectedSoloSuit);
     }
 
     public Snapshot pass(Suit selectedSoloSuit) {
         requireStage(Stage.BIDDING);
-        seatCalls[HUMAN_SEAT] = "Weiter";
-        runBotBidding(false);
-        GameContract selected = currentBid == null ? new RamschContract() : currentBid;
-        message = currentBid == null
-                ? "Alle sagen weiter. Es wird Ramsch gespielt."
-                : contractLabel(currentBid) + " von " + currentBid.caller().name() + " wird gespielt.";
-        startGame(selected);
+        if (biddingPhase == BiddingPhase.INTENT) {
+            return submitHumanIntent(CALL_PASS, selectedSoloSuit);
+        }
+        if (!humanContractPending) {
+            throw new IllegalStateException("The human is not choosing a contract");
+        }
+        bidMessages.add(new BidMessage(HUMAN_SEAT, CALL_WITHDRAW));
+        humanContractPending = false;
+        contractBiddingIndex++;
+        runContractBidding();
         return snapshot(selectedSoloSuit);
+    }
+
+    public NoGameSelectionResult selectNoGamePolicy(SchafkopfConfig.NoGamePolicy policy) {
+        requireStage(Stage.BIDDING);
+        if (!awaitingNoGameChoice) {
+            throw new IllegalStateException("No no-game policy is currently requested");
+        }
+        if (policy == SchafkopfConfig.NoGamePolicy.STOCK) {
+            if (game.bettingState().stockDoubles() == 5) {
+                awaitingNoGameChoice = false;
+                message = "Max. Stock erreicht!";
+                return NoGameSelectionResult.STOCK_MAXED;
+            }
+            game.bettingState().applyStock(2);
+            awaitingNoGameChoice = false;
+            if (game.bettingState().stockDoubles() == 5) {
+                message = "Max. Stock erreicht!";
+                return NoGameSelectionResult.STOCK_MAXED;
+            }
+            return NoGameSelectionResult.STOCK_ADDED;
+        }
+        if (policy == SchafkopfConfig.NoGamePolicy.ZAMMWERFEN) {
+            awaitingNoGameChoice = false;
+            message = "Zusammengeworfen. Es wird neu gegeben.";
+            return NoGameSelectionResult.ZAMMWERFEN;
+        }
+        return NoGameSelectionResult.NOT_IMPLEMENTED;
     }
 
     public Snapshot playHumanCard(Card card, Suit selectedSoloSuit) {
@@ -412,16 +728,59 @@ public final class GameSession {
         if (!human.equals(game.currentPlayer())) {
             throw new IllegalStateException("It is not the human player's turn");
         }
+        if (bettingWindowOpen) {
+            bettingWindowHandledCardCount = game.currentTrickCards().size();
+            bettingWindowOpen = false;
+        }
         game.playCard(card);
         advanceBots();
         return snapshot(selectedSoloSuit);
     }
 
-    /**
-     * Bots bid clockwise from Vorhand. Players behind must strictly overbid, since the player sitting
-     * further ahead keeps the game on equal rank.
-     */
-    private void runBotBidding(boolean beforeHuman) {
+    public Snapshot continueAfterBettingWindow(Suit selectedSoloSuit) {
+        requireStage(Stage.TRICK_PLAY);
+        if (bettingWindowOpen) {
+            bettingWindowHandledCardCount = game.currentTrickCards().size();
+            bettingWindowOpen = false;
+        }
+        advanceBots();
+        return snapshot(selectedSoloSuit);
+    }
+
+    public boolean canCallKontra(int seat) {
+        if (!isBettingWindowOpen() || game.currentTrickCards().size() >= 2
+            || seat < 0 || seat >= players.size()) {
+            return false;
+        }
+        return !isCallerSide(players.get(seat)) && game.bettingState().kontraCount() == 0;
+    }
+
+    public boolean callKontra(int seat) {
+        if (!canCallKontra(seat) || !game.bettingState().callKontra()) {
+            return false;
+        }
+        closeBettingWindowAndAdvance();
+        return true;
+    }
+
+    public boolean canCallRetour(int seat) {
+        if (!isBettingWindowOpen() || game.currentTrickCards().size() != 2
+            || !human.equals(game.currentPlayer()) || seat < 0 || seat >= players.size()) {
+            return false;
+        }
+        return isCallerSide(players.get(seat)) && game.bettingState().kontraCount() == 1
+                && game.bettingState().retourCount() == 0;
+    }
+
+    public boolean callRetour(int seat) {
+        if (!canCallRetour(seat) || !game.bettingState().callRetour()) {
+            return false;
+        }
+        closeBettingWindowAndAdvance();
+        return true;
+    }
+
+    private void runBotIntent(boolean beforeHuman) {
         int humanPosition = (HUMAN_SEAT - vorhandSeat + 4) % 4;
         for (int position = 0; position < 4; position++) {
             if (position == humanPosition || (position < humanPosition) != beforeHuman) {
@@ -429,22 +788,114 @@ public final class GameSession {
             }
             int seat = (vorhandSeat + position) % 4;
             Player player = players.get(seat);
-                var information = new schafkopf.ai.DecisionInformation(players.stream().map(Player::name).toList(),
-                    seat, player.hand(), List.of(), null, vorhandSeat, game.config(), game.bettingState().multiplier());
-                GameBiddingAdvisor.ContractRecommendation recommendation = biddingAdvisor.recommendWithAnalysis(
+                boolean interested = SieContract.canAnnounce(player) || biddingAdvisor.recommend(
+                    player, BOT_PERSONALITIES.get(seat), SUPPORTED_BID_TYPES) != null;
+                String call = CALL_PASS;
+                if (interested) {
+                    call = hasPriorInterestedSeat(seat) ? CALL_AGREE : CALL_PLAY;
+                }
+            seatCalls[seat] = call;
+            bidMessages.add(new BidMessage(seat, call));
+            message = player.name() + " sagt " + call + ".";
+        }
+    }
+
+    private boolean hasPriorInterestedSeat(int targetSeat) {
+        int targetPosition = (targetSeat - vorhandSeat + players.size()) % players.size();
+        for (int position = 0; position < targetPosition; position++) {
+            int seat = (vorhandSeat + position) % players.size();
+            if (isInterestedCall(seatCalls[seat])) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean isInterestedCall(String call) {
+        return CALL_PLAY.equals(call) || CALL_AGREE.equals(call);
+    }
+
+    private List<Integer> interestedSeatsInOrder() {
+        List<Integer> interested = new ArrayList<>();
+        for (int position = 0; position < players.size(); position++) {
+            int seat = (vorhandSeat + position) % players.size();
+            if (isInterestedCall(seatCalls[seat])) {
+                interested.add(seat);
+            }
+        }
+        return interested;
+    }
+
+    private void runContractBidding() {
+        List<Integer> bidders = interestedSeatsInOrder();
+        while (contractBiddingIndex < bidders.size()) {
+            int seat = bidders.get(contractBiddingIndex);
+            Player player = players.get(seat);
+            if (SieContract.canAnnounce(player)) {
+                currentBid = new SieContract(player);
+                bidMessages.add(new BidMessage(seat, "Sie!"));
+                contractBiddingIndex++;
+                continue;
+            }
+            if (currentBid != null && currentBid.gameType() == GameType.SIE) {
+                bidMessages.add(new BidMessage(seat, CALL_WITHDRAW));
+                contractBiddingIndex++;
+                continue;
+            }
+            if (seat == HUMAN_SEAT) {
+                humanContractPending = true;
+                message = currentBid == null
+                        ? "Du bist dran: wähle dein Spiel."
+                        : "Du bist dran: überbiete " + contractLabel(currentBid) + " oder sage weg.";
+                return;
+            }
+
+            DecisionInformation information = new DecisionInformation(
+                    players.stream().map(Player::name).toList(), seat, player.hand(), List.of(), null,
+                    vorhandSeat, game.config(), game.bettingState().multiplier());
+            GameBiddingAdvisor.ContractRecommendation recommendation = biddingAdvisor.recommendWithAnalysis(
                     player, SUPPORTED_BID_TYPES, information, currentBid, 8);
             GameContract candidate = recommendation == null ? null : recommendation.contract();
             if (candidate != null && biddingRules.supports(candidate.gameType())
                     && biddingRules.canAnnounce(candidate, currentBid)) {
-                String call = currentBid == null ? "Spiele!" : "Auch!!";
                 currentBid = candidate;
-                message = player.name() + " sagt " + call;
-                seatCalls[seat] = call;
+                bidMessages.add(new BidMessage(seat, contractLabel(candidate) + "!"));
+                message = player.name() + " sagt " + contractLabel(candidate) + "!";
             } else {
-                message = player.name() + " sagt weiter.";
-                seatCalls[seat] = "Weiter";
+                bidMessages.add(new BidMessage(seat, CALL_WITHDRAW));
+                message = player.name() + " sagt " + CALL_WITHDRAW;
             }
+            contractBiddingIndex++;
         }
+
+        humanContractPending = false;
+        if (currentBid == null) {
+            awaitingNoGameChoice = true;
+            message = "Alle sagen weiter. Bitte die Regel für ‚Keiner spielt‘ wählen.";
+            return;
+        }
+        message = contractLabel(currentBid) + " von " + currentBid.caller().name() + " wird gespielt.";
+        startGame(currentBid);
+    }
+
+    private void migrateLegacyContractBid() {
+        if (currentBid == null) {
+            return;
+        }
+        biddingPhase = BiddingPhase.CONTRACT;
+        int callerSeat = players.indexOf(currentBid.caller());
+        if (callerSeat >= 0 && !isInterestedCall(seatCalls[callerSeat])) {
+            String call = hasPriorInterestedSeat(callerSeat) ? CALL_AGREE : CALL_PLAY;
+            seatCalls[callerSeat] = call;
+            bidMessages.add(new BidMessage(callerSeat, call));
+        }
+        if (!isInterestedCall(seatCalls[HUMAN_SEAT])) {
+            seatCalls[HUMAN_SEAT] = hasPriorInterestedSeat(HUMAN_SEAT) ? CALL_AGREE : CALL_PLAY;
+            bidMessages.add(new BidMessage(HUMAN_SEAT, seatCalls[HUMAN_SEAT]));
+        }
+        contractBiddingIndex = interestedSeatsInOrder().indexOf(HUMAN_SEAT);
+        humanCallPending = false;
+        humanContractPending = contractBiddingIndex >= 0;
     }
 
     private List<BidOption> bidOptions(Suit soloSuit) {
@@ -455,33 +906,37 @@ public final class GameSession {
         addBidOption(options, "SOLO_" + soloSuit.name(), "Solo · " + suitLabel(soloSuit),
                 new SoloContract(human, soloSuit));
         addBidOption(options, "WENZ", "Wenz", new WenzContract(human));
-        addBidOption(options, FARBWENZ_PREFIX + soloSuit.name(), "Farbwenz · " + suitLabel(soloSuit),
+        addBidOption(options, FARBWENZ_OPTION_PREFIX + soloSuit.name(), "Farbwenz · " + suitLabel(soloSuit),
             new WenzContract(human, soloSuit));
         List<Suit> validCalledSuits = rufspielAdvisor.getValidRufspielSuits(human);
         if (validCalledSuits.isEmpty()) {
-            options.add(new BidOption("SAUSPIEL", "Sauspiel", false));
+            options.add(new BidOption("SAUSPIEL", "Sauspiel", false, true));
         } else {
             for (Suit suit : validCalledSuits) {
                 GameContract contract = new RufspielContract(human, suit);
-                options.add(new BidOption(SAUSPIEL_PREFIX + suit.name(), "Sauspiel · " + suitLabel(suit),
-                        biddingRules.canAnnounce(contract, currentBid)));
+                options.add(new BidOption(SAUSPIEL_OPTION_PREFIX + suit.name(), "Sauspiel · " + suitLabel(suit),
+                        biddingRules.canAnnounce(contract, currentBid), true));
             }
         }
+        options.add(new BidOption("GEIER", "Geier", true, false));
+        options.add(new BidOption("BETTEL", "Bettel", true, false));
+        options.add(new BidOption("RAMSCH", "Ramsch", true, false));
+        options.add(new BidOption("KREUZBOCK", "Kreuzbock", true, false));
         return List.copyOf(options);
     }
 
     private void addBidOption(List<BidOption> options, String id, String label, GameContract contract) {
-        options.add(new BidOption(id, label, biddingRules.canAnnounce(contract, currentBid)));
+        options.add(new BidOption(id, label, biddingRules.canAnnounce(contract, currentBid), true));
     }
 
     private GameContract contractFor(String optionId) {
-        if (optionId.startsWith(SAUSPIEL_PREFIX)) {
-            Suit calledSuit = Suit.valueOf(optionId.substring(SAUSPIEL_PREFIX.length()));
+        if (optionId.startsWith(SAUSPIEL_OPTION_PREFIX)) {
+            Suit calledSuit = Suit.valueOf(optionId.substring(SAUSPIEL_OPTION_PREFIX.length()));
             return rufspielAdvisor.getValidRufspielSuits(human).contains(calledSuit)
                     ? new RufspielContract(human, calledSuit) : null;
         }
-        if (optionId.startsWith(FARBWENZ_PREFIX)) {
-            return new WenzContract(human, Suit.valueOf(optionId.substring(FARBWENZ_PREFIX.length())));
+        if (optionId.startsWith(FARBWENZ_OPTION_PREFIX)) {
+            return new WenzContract(human, Suit.valueOf(optionId.substring(FARBWENZ_OPTION_PREFIX.length())));
         }
         return switch (optionId) {
             case "SOLO_" + "EICHEL", "SOLO_" + "GRAS", "SOLO_" + "HERZ", "SOLO_" + "SCHELLEN" ->
@@ -496,19 +951,59 @@ public final class GameSession {
 
     private void startGame(GameContract contract) {
         game.setupContract(contract);
+        if (contract.gameType() == GameType.SIE) {
+            game.finishSie();
+            stage = Stage.FINISHED;
+            message = "Sie von " + contract.caller().name() + " gewinnt sofort.";
+            return;
+        }
         game.startTrickPlay(players.get(vorhandSeat));
         stage = Stage.TRICK_PLAY;
-        advanceBots();
+        bettingWindowOpen = true;
+        bettingWindowHandledCardCount = -1;
     }
 
     private void advanceBots() {
-        while (game.phase() == Phase.TRICK_PLAY && !human.equals(game.currentPlayer())) {
+        while (game.phase() == Phase.TRICK_PLAY) {
+            int playedCards = game.currentTrickCards().size();
+            if (game.currentTrickNumber() == 1 && playedCards < 2
+                    && bettingWindowHandledCardCount != playedCards) {
+                bettingWindowOpen = true;
+                return;
+            }
+            if (human.equals(game.currentPlayer())) {
+                break;
+            }
             game.playBotTurn();
         }
         if (game.phase() == Phase.FINISHED) {
             stage = Stage.FINISHED;
             message = "Spiel beendet.";
+        } else if (stage == Stage.TRICK_PLAY && game.currentTrickNumber() == 1
+                && game.currentTrickCards().size() == 2
+                && bettingWindowHandledCardCount != 2) {
+            bettingWindowOpen = true;
+            if (!canCallRetour(HUMAN_SEAT)) {
+                bettingWindowOpen = false;
+            }
         }
+    }
+
+    private boolean isBettingWindowOpen() {
+        return stage == Stage.TRICK_PLAY && bettingWindowOpen && game.currentTrickNumber() == 1
+            && game.currentTrickCards().size() <= 2;
+    }
+
+    private boolean isCallerSide(Player player) {
+        GameContract contract = game.gameContract();
+        return contract != null && (contract.caller() != null && contract.caller().equals(player) || game.partner() != null
+                && game.partner().equals(player));
+    }
+
+    private void closeBettingWindowAndAdvance() {
+        bettingWindowHandledCardCount = game.currentTrickCards().size();
+        bettingWindowOpen = false;
+        advanceBots();
     }
 
     private void requireStage(Stage expected) {

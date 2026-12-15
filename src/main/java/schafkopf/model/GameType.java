@@ -8,7 +8,8 @@ public enum GameType {
     GEIER("Geier"),
     BETTEL("Bettel"),
     RAMSCH("Ramsch"),
-    KREUZBOCK("Kreuzbock");
+    KREUZBOCK("Kreuzbock"),
+    SIE("Sie");
 
     private final String displayName;
 

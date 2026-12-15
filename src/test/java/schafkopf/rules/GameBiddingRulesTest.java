@@ -6,6 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 
 import schafkopf.model.GameContract;
+import schafkopf.model.Card;
+import schafkopf.model.Rank;
+import schafkopf.model.SieContract;
 import schafkopf.model.Player;
 import schafkopf.model.RufspielContract;
 import schafkopf.model.SoloContract;
@@ -33,6 +36,10 @@ class GameBiddingRulesTest {
         GameContract farbwenz = new WenzContract(caller, Suit.GRAS);
         GameContract wenzTout = new WenzContract(caller, true);
         GameContract rufspiel = new RufspielContract(caller, Suit.EICHEL);
+        caller.setHand(java.util.Arrays.stream(Suit.values())
+            .flatMap(suit -> java.util.stream.Stream.of(new Card(suit, Rank.OBER), new Card(suit, Rank.UNTER)))
+            .toList());
+        GameContract sie = new SieContract(caller);
         GameBiddingRules rules = new GameBiddingRules();
 
         assertTrue(rules.canAnnounce(farbwenz, rufspiel));
@@ -40,6 +47,10 @@ class GameBiddingRulesTest {
         assertTrue(rules.canAnnounce(solo, wenz));
         assertTrue(rules.canAnnounce(wenzTout, solo));
         assertTrue(rules.canAnnounce(soloTout, wenzTout));
+        assertTrue(rules.canAnnounce(sie, soloTout));
+        assertFalse(rules.canAnnounce(soloTout, sie));
+        assertFalse(rules.canAnnounce(sie, sie));
+        assertTrue(rules.supports(schafkopf.model.GameType.SIE));
         assertFalse(rules.canAnnounce(rufspiel, farbwenz));
         assertFalse(rules.canAnnounce(farbwenz, wenz));
         assertFalse(rules.canAnnounce(wenz, solo));

@@ -94,6 +94,13 @@ public class Tariff {
     }
 
     private PaymentAmounts calculateAmounts(SchafkopfGame game, GameResult result) {
+        if (result.contract().gameType() == GameType.SIE) {
+            int laufendeUnit = halfLaufende ? laufendeBonusCents / 2 : laufendeBonusCents;
+            int base = Math.multiplyExact(soloTariffCents, 4);
+            int laufende = Math.multiplyExact(Math.multiplyExact(8, laufendeUnit), 4);
+            int total = Math.multiplyExact(Math.addExact(base, laufende), game.bettingState().multiplier());
+            return new PaymentAmounts(base, 0, 0, 8, laufende, 0, 1, false, total);
+        }
         boolean tout = result.contract().isTout();
         boolean durchmarsch = isDurchmarsch(result);
         int baseCents = baseCents(result.contract().gameType(), durchmarsch, tout);

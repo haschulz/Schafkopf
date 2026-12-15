@@ -30,6 +30,53 @@ class ContractRulesTest {
     }
 
     @Test
+    void sieRequiresExactlyAllObersAndUnters() {
+        Player caller = new Player("1", "Sepp");
+        List<Card> sieHand = java.util.Arrays.stream(Suit.values())
+                .flatMap(suit -> java.util.stream.Stream.of(
+                        new Card(suit, Rank.OBER), new Card(suit, Rank.UNTER)))
+                .toList();
+        caller.setHand(sieHand);
+
+        SieContract contract = new SieContract(caller);
+
+        assertTrue(SieContract.canAnnounce(caller));
+        assertEquals(GameType.SIE, contract.gameType());
+        assertEquals("Sie", contract.displayName());
+        assertTrue(sieHand.stream().allMatch(card -> contract.isTrump(card, rules)));
+        caller.setHand(java.util.stream.Stream.concat(sieHand.stream(),
+            java.util.stream.Stream.of(new Card(Suit.EICHEL, Rank.SAU))).toList());
+        assertFalse(SieContract.canAnnounce(caller));
+        caller.setHand(sieHand.subList(1, sieHand.size()));
+        assertFalse(SieContract.canAnnounce(caller));
+        assertThrows(IllegalArgumentException.class, () -> new SieContract(caller));
+    }
+
+        @Test
+        void siePaysSoloAndEightLaufendeFourfoldWithoutPlaying() {
+        List<Player> players = List.of(new Player("1", "Sepp"), new Player("2", "Hans"),
+            new Player("3", "Franz"), new Player("4", "Du"));
+        List<Card> sieHand = java.util.Arrays.stream(Suit.values())
+            .flatMap(suit -> java.util.stream.Stream.of(new Card(suit, Rank.OBER), new Card(suit, Rank.UNTER)))
+            .toList();
+        List<Card> remaining = new Deck().cards().stream().filter(card -> !sieHand.contains(card)).toList();
+        SchafkopfGame game = new SchafkopfGame(players, rules, new SimpleBot(rules), SchafkopfConfig.defaults());
+        game.setCustomHands(List.of(sieHand, remaining.subList(0, 8),
+            remaining.subList(8, 16), remaining.subList(16, 24)));
+        game.setupContract(new SieContract(players.get(0)));
+        assertThrows(IllegalStateException.class, () -> game.startTrickPlay(players.get(0)));
+        game.finishSie();
+        Tariff.PaymentBreakdown payment = new Tariff(SchafkopfConfig.defaults()).calculatePayment(game);
+        assertEquals(520, payment.totalCentsPerPlayer());
+        assertEquals(8, payment.laufendeCount());
+        assertEquals(0, payment.schneiderCents());
+        assertEquals(0, payment.schwarzCents());
+        assertTrue(game.completedTricks().isEmpty());
+        game.bettingState().applyStock(4);
+        assertEquals(2080, new Tariff(SchafkopfConfig.defaults()).calculatePayment(game).totalCentsPerPlayer());
+        }
+
+    @Test
     void rufspielTrumpfUndKartenstaerkenSindKorrekt() {
         RufspielContract contract =
                 new RufspielContract(new Player("1", "Sepp"), Suit.EICHEL);

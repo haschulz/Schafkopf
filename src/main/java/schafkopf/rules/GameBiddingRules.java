@@ -10,6 +10,7 @@ public final class GameBiddingRules {
             case FARBWENZ -> 2;
             case WENZ -> contract.isTout() ? 5 : 3;
             case FARBSOLO -> contract.isTout() ? 6 : 4;
+            case SIE -> 7;
             default -> throw new IllegalArgumentException(
                     "No bidding rank defined for " + contract.gameType());
         };
@@ -21,6 +22,6 @@ public final class GameBiddingRules {
 
     public boolean supports(GameType gameType) {
         return gameType == GameType.RUFSPIEL || gameType == GameType.FARBWENZ
-                || gameType == GameType.FARBSOLO || gameType == GameType.WENZ;
+                || gameType == GameType.FARBSOLO || gameType == GameType.WENZ || gameType == GameType.SIE;
     }
 }

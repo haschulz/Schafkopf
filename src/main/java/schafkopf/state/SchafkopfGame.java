@@ -17,6 +17,7 @@ import schafkopf.model.Player;
 import schafkopf.model.RamschContract;
 import schafkopf.model.Rank;
 import schafkopf.model.RufspielContract;
+import schafkopf.model.SieContract;
 import schafkopf.model.Suit;
 import schafkopf.model.Trick;
 import schafkopf.rules.MoveExplanation;
@@ -317,6 +318,9 @@ public class SchafkopfGame {
         if (contract == null) {
             throw new IllegalStateException("No game contract has been selected");
         }
+        if (contract.gameType() == GameType.SIE) {
+            throw new IllegalStateException("Sie is finished without playing cards");
+        }
         if (!players.contains(startingLeader)) {
             throw new IllegalArgumentException("Starting leader must be seated at this table");
         }
@@ -461,7 +465,24 @@ public class SchafkopfGame {
         }
     }
 
+    public GameResult finishSie() {
+        if (currentPhase != Phase.BIDDING_CALLING || !(contract instanceof SieContract)
+                || !SieContract.canAnnounce(contract.caller())) {
+            throw new IllegalStateException("Sie requires an eligible caller before card play");
+        }
+        List<Player> callerTeam = List.of(contract.caller());
+        List<Player> defenders = players.stream().filter(player -> !callerTeam.contains(player)).toList();
+        String summary = "Sie: " + contract.caller().name() + " gewinnt ohne ausgespielte Karten.";
+        result = new GameResult(contract, null, callerTeam, defenders, 0, 0, true, false, false, summary);
+        transitionTo(Phase.FINISHED);
+        log(summary);
+        return result;
+    }
+
     public GameResult finishGame() {
+        if (contract != null && contract.gameType() == GameType.SIE) {
+            throw new IllegalStateException("Use finishSie for Sie");
+        }
         transitionTo(Phase.SCORING);
         List<Player> initialSideA = determineSideA();
         List<Player> initialSideB = players.stream().filter(player -> !initialSideA.contains(player)).toList();
