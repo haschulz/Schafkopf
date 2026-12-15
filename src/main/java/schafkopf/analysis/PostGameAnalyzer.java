@@ -64,12 +64,51 @@ public final class PostGameAnalyzer {
         public MoveAssessment playedAssessment() {
             return alternatives.stream().filter(move -> move.card().equals(played)).findFirst().orElseThrow();
         }
+
+        public int playIndex() {
+            return (trickNumber - 1) * 4 + positionInTrick - 1;
+        }
     }
 
     public record GameReview(int seat, String playerName, boolean won, int teamEyes,
                              double firstDecisionWinChance, List<DecisionReview> decisions) {
+        public GameReview {
+            decisions = List.copyOf(decisions);
+        }
+
         public long mistakes() {
             return decisions.stream().filter(decision -> decision.verdict() == Verdict.FEHLER).count();
+        }
+    }
+
+    public record LearningProposal(
+            int seat,
+            String playerName,
+            int playIndex,
+            int trickNumber,
+            Card played,
+            Card suggested,
+            double playedWinRate,
+            double suggestedWinRate,
+            double playedMeanEyes,
+            double suggestedMeanEyes,
+            int samples
+    ) {}
+
+    public record CounterfactualPlay(String playerName, Card card) {}
+
+    public record CounterfactualTrick(int number, String winnerName, int eyes,
+                                      List<CounterfactualPlay> plays) {
+        public CounterfactualTrick {
+            plays = List.copyOf(plays);
+        }
+    }
+
+    public record CounterfactualLine(Card originalCard, Card chosenAlternative, boolean analyzedTeamWon,
+                                     int analyzedTeamEyes, String analyzedPlayerName,
+                                     List<CounterfactualTrick> tricks) {
+        public CounterfactualLine {
+            tricks = List.copyOf(tricks);
         }
     }
 
@@ -105,6 +144,17 @@ public final class PostGameAnalyzer {
                 .mapToDouble(MoveAssessment::winRate).max().orElse(0);
         return new GameReview(seat, record.playerNames().get(seat), actual.won(), actual.eyes(),
                 firstChance, List.copyOf(decisions));
+    }
+
+    public List<GameReview> reviewAll(GameRecord record, long seed) {
+        if (record == null) {
+            throw new IllegalArgumentException("A game record is required");
+        }
+        List<GameReview> reviews = new ArrayList<>(4);
+        for (int seat = 0; seat < 4; seat++) {
+            reviews.add(review(record, seat, seed + ((long) seat + 1) * 1009L));
+        }
+        return List.copyOf(reviews);
     }
 
     private DecisionReview reviewDecision(GameRecord record, int playIndex, Random random) {
@@ -336,5 +386,101 @@ public final class PostGameAnalyzer {
         }
         text.append("\nHinweis: Die Fortsetzungen spielt der vorhandene Bot; die Bewertung ist nur so gut wie er.\n");
         return text.toString();
+    }
+
+    public static List<LearningProposal> learningProposals(List<GameReview> reviews) {
+        if (reviews == null) {
+            throw new IllegalArgumentException("Game reviews are required");
+        }
+        List<LearningProposal> proposals = new ArrayList<>();
+        for (GameReview review : reviews) {
+            for (DecisionReview decision : review.decisions()) {
+                if (decision.verdict() == Verdict.FEHLER && decision.better() != null) {
+                    MoveAssessment played = decision.playedAssessment();
+                    MoveAssessment suggested = decision.better();
+                    proposals.add(new LearningProposal(
+                            review.seat(), review.playerName(), -1,
+                            decision.trickNumber(), decision.played(), suggested.card(),
+                            played.winRate(), suggested.winRate(), played.meanEyes(), suggested.meanEyes(),
+                            decision.samples()));
+                }
+            }
+        }
+        if (proposals.size() > 32) {
+            return List.copyOf(proposals.subList(0, 32));
+        }
+        return List.copyOf(proposals);
+    }
+
+    public static List<LearningProposal> learningProposals(List<GameReview> reviews, GameRecord record) {
+        if (record == null) {
+            throw new IllegalArgumentException("A game record is required");
+        }
+        List<LearningProposal> base = learningProposals(reviews);
+        List<LearningProposal> proposals = new ArrayList<>();
+        for (LearningProposal proposal : base) {
+            int playIndex = -1;
+            for (int index = 0; index < record.plays().size(); index++) {
+                GameRecord.Play play = record.plays().get(index);
+                if (play.seat() == proposal.seat()
+                        && play.card().equals(proposal.played())
+                        && index / 4 + 1 == proposal.trickNumber()
+                        && index % 4 + 1 == 0) {
+                    playIndex = index;
+                    break;
+                }
+                if (play.seat() == proposal.seat()
+                        && play.card().equals(proposal.played())
+                        && index / 4 + 1 == proposal.trickNumber()) {
+                    playIndex = index;
+                }
+            }
+            proposals.add(new LearningProposal(
+                    proposal.seat(), proposal.playerName(), playIndex,
+                    proposal.trickNumber(), proposal.played(), proposal.suggested(),
+                    proposal.playedWinRate(), proposal.suggestedWinRate(),
+                    proposal.playedMeanEyes(), proposal.suggestedMeanEyes(), proposal.samples()));
+        }
+        return List.copyOf(proposals);
+    }
+
+    public CounterfactualLine simulateAlternative(GameRecord record, int playIndex, Card alternative) {
+        if (record == null) {
+            throw new IllegalArgumentException("A game record is required");
+        }
+        if (playIndex < 0 || playIndex >= record.plays().size()) {
+            throw new IllegalArgumentException("Invalid play index");
+        }
+        if (alternative == null) {
+            throw new IllegalArgumentException("An alternative card is required");
+        }
+        GameRecord.Play original = record.plays().get(playIndex);
+        SchafkopfGame game = record.replay(record.initialHands(), playIndex, rules, rolloutBot);
+        if (!game.legalMovesForCurrentPlayer().contains(alternative)) {
+            throw new IllegalArgumentException("The alternative is not legal at this decision");
+        }
+        game.playCard(alternative);
+        while (game.phase() == Phase.TRICK_PLAY) {
+            game.playBotTurn();
+        }
+
+        List<CounterfactualTrick> tricks = new ArrayList<>();
+        for (var trick : game.completedTricks()) {
+            List<CounterfactualPlay> plays = new ArrayList<>();
+            for (var played : trick.playedCards()) {
+                plays.add(new CounterfactualPlay(played.player().name(), played.card()));
+            }
+            tricks.add(new CounterfactualTrick(trick.trickNumber(),
+                    trick.winner() == null ? null : trick.winner().name(),
+                    trick.totalPoints(), List.copyOf(plays)));
+        }
+
+        GameResult result = game.result();
+        Player analyzed = game.players().get(original.seat());
+        boolean callerSide = result.callerTeam().contains(analyzed);
+        boolean teamWon = callerSide == result.callerTeamWon();
+        int teamEyes = callerSide ? result.callerTeamAugen() : result.defenderTeamAugen();
+        return new CounterfactualLine(original.card(), alternative, teamWon, teamEyes,
+                analyzed.name(), List.copyOf(tricks));
     }
 }

@@ -256,7 +256,7 @@ internal fun CounterfactualDialog(
 internal fun LearningJournalDialog(
     entries: List<LearningJournalEntry>,
     onClose: () -> Unit,
-    onReplay: (LearningJournalEntry, PostGameAnalyzer.LearningProposal) -> Unit
+    onReplay: (LearningJournalEntry, LearningJournalEntry.Proposal) -> Unit
 ) {
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize(), color = Paper) {

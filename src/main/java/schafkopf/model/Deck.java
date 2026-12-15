@@ -12,6 +12,14 @@ public class Deck {
         reset();
     }
 
+    public Deck(List<Card> cards) {
+        if (cards == null || cards.size() != 32 || cards.stream().distinct().count() != 32) {
+            throw new IllegalArgumentException("A deck requires exactly 32 unique cards");
+        }
+        this.cards.clear();
+        this.cards.addAll(cards);
+    }
+
     public void reset() {
         cards.clear();
         for (Suit suit : Suit.values()) {
