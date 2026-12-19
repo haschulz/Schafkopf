@@ -728,7 +728,8 @@ private fun GameScreen(genome: PolicyGenome, store: ScoreStore, share: (String) 
         }
 
         if (bidding && !current.awaitingNoGameChoice() && !bidConversationActive
-            && (current.humanCallPending() || current.humanContractPending())) {
+            && ((current.biddingPhase() == GameSession.BiddingPhase.INTENT && current.humanCallPending())
+                || (current.biddingPhase() == GameSession.BiddingPhase.CONTRACT && current.humanContractPending()))) {
             BiddingPanel(
                 snapshot = current,
                 names = names,
@@ -751,7 +752,7 @@ private fun GameScreen(genome: PolicyGenome, store: ScoreStore, share: (String) 
                         activeSession.pass(chosenSuit)
                     }
                 },
-                modifier = Modifier.align(Alignment.Center).offset(y = 140.dp).padding(horizontal = 18.dp)
+                modifier = Modifier.align(Alignment.Center).padding(horizontal = 18.dp)
             )
         }
 
@@ -904,11 +905,7 @@ private fun OpponentSeat(
             if (eyes > 0) TrickPile(eyes)
         }
         if (caller) CallerBadge()
-        call?.let {
-            Box(Modifier.clip(RoundedCornerShape(10.dp)).background(Color(0xF2FFFFFF)).padding(horizontal = 10.dp, vertical = 3.dp)) {
-                Text(it, color = Color(0xFF2A2118), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-            }
-        }
+        call?.let { SpeechBubble(it) }
     }
 }
 
@@ -1065,6 +1062,7 @@ private enum class BidMenuPage {
     CONTRACTS,
     SAUSPIEL_SUIT,
     FARBWENZ_SUIT,
+    FARBWENZ_TOUT_SUIT,
     SOLO_SUIT,
     SOLO_TOUT_SUIT
 }
@@ -1087,19 +1085,21 @@ private fun BiddingPanel(
     }
     val options = snapshot.bidOptions()
     val sauspielOptions = options.filter { it.id().startsWith("SAUSPIEL_") }
-    val farbwenzEnabled = options.any { it.id().startsWith("FARBWENZ_") && it.enabled() }
+    val unavailableOptions = options.filter { !it.implemented() }
+    val farbwenzEnabled = options.any { it.id().startsWith("FARBWENZ_") && it.enabled()
+            && !it.id().startsWith("FARBWENZ_TOUT_") }
+    val farbwenzToutEnabled = options.any { it.id().startsWith("FARBWENZ_TOUT_") && it.enabled() }
     val wenzEnabled = options.any { it.id() == "WENZ" && it.enabled() }
     val wenzToutEnabled = options.any { it.id() == "WENZ_TOUT" && it.enabled() }
     val soloEnabled = options.any { it.id() == "SOLO_${soloSuit.name}" && it.enabled() }
     val soloToutEnabled = options.any { it.id() == "SOLO_TOUT_${soloSuit.name}" && it.enabled() }
-    val callOrder = (0..3).map { (snapshot.vorhandSeat() + it) % 4 }
-    val nextCaller = callOrder.firstOrNull { snapshot.seatCalls().getOrNull(it) == null }
     val title = when (page) {
-        BidMenuPage.INTENT -> "Wer spielt?"
+        BidMenuPage.INTENT -> ""
         BidMenuPage.CONTRACTS -> if (snapshot.contractName() == null) "Was willst du spielen?"
             else "Was überbietest du?"
         BidMenuPage.SAUSPIEL_SUIT -> "Welche Sau rufst du?"
         BidMenuPage.FARBWENZ_SUIT -> "Welchen Farbwenz?"
+        BidMenuPage.FARBWENZ_TOUT_SUIT -> "Welche Solo-Farbe als Tout?"
         BidMenuPage.SOLO_SUIT -> "Welche Solo-Farbe?"
         BidMenuPage.SOLO_TOUT_SUIT -> "Welche Solo-Farbe als Tout?"
     }
@@ -1116,8 +1116,28 @@ private fun BiddingPanel(
             verticalArrangement = Arrangement.spacedBy(6.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(title, color = Color(0xFFF3EBD8), fontSize = 19.sp,
-                fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            if (page != BidMenuPage.INTENT) {
+                Text(title, color = Color(0xFFF3EBD8), fontSize = 19.sp,
+                    fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            }
+            snapshot.contractName()?.takeIf { page == BidMenuPage.CONTRACTS }?.let {
+                Text("Stehendes Spiel: $it", color = Gold, fontSize = 11.sp,
+                    textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                (0..3).chunked(2).forEachIndexed { rowIndex, seats ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        seats.forEachIndexed { columnIndex, seat ->
+                            val position = rowIndex * 2 + columnIndex + 1
+                            val call = snapshot.seatCalls().getOrNull(seat) ?: "–"
+                            Text("$position. ${names[seat]}: $call", Modifier.weight(1f),
+                                color = if (seat == 3) Gold else Color(0xFFCBBFA6),
+                                fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+
             when (page) {
                 BidMenuPage.INTENT -> {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1131,16 +1151,38 @@ private fun BiddingPanel(
                     }
                 }
                 BidMenuPage.CONTRACTS -> {
-                    BidActionButton("Farbwenz", farbwenzEnabled, Modifier.fillMaxWidth()) { page = BidMenuPage.FARBWENZ_SUIT }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        BidActionButton("Farbwenz", farbwenzEnabled, Modifier.weight(1f)) {
+                            page = BidMenuPage.FARBWENZ_SUIT
+                        }
+                        BidActionButton("Farb-Tout", farbwenzToutEnabled, Modifier.weight(1f)) {
+                            page = BidMenuPage.FARBWENZ_TOUT_SUIT
+                        }
+                    }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         BidActionButton("Wenz", wenzEnabled, Modifier.weight(1f)) { onAnnounce("WENZ", soloSuit) }
-                        BidActionButton("Tout", wenzToutEnabled, Modifier.weight(1f)) { onAnnounce("WENZ_TOUT", soloSuit) }
+                        BidActionButton("Wenz-Tout", wenzToutEnabled, Modifier.weight(1f)) { onAnnounce("WENZ_TOUT", soloSuit) }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        BidActionButton("Solo", soloEnabled, Modifier.weight(1f)) { page = BidMenuPage.SOLO_SUIT }
-                        BidActionButton("Tout", soloToutEnabled, Modifier.weight(1f)) { page = BidMenuPage.SOLO_TOUT_SUIT }
+                        BidActionButton("Solo", soloEnabled, Modifier.weight(1f)) {
+                            page = BidMenuPage.SOLO_SUIT
+                        }
+                        BidActionButton("Tout", soloToutEnabled, Modifier.weight(1f)) {
+                            page = BidMenuPage.SOLO_TOUT_SUIT
+                        }
                     }
-                    BidActionButton("Sauspiel", sauspielOptions.any { it.enabled() }, Modifier.fillMaxWidth()) { page = BidMenuPage.SAUSPIEL_SUIT }
+                    BidActionButton("Sauspiel", sauspielOptions.any { it.enabled() }, Modifier.fillMaxWidth()) {
+                        page = BidMenuPage.SAUSPIEL_SUIT
+                    }
+                    unavailableOptions.chunked(2).forEach { row ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            row.forEach { option ->
+                                BidActionButton(option.label(), true, Modifier.weight(1f),
+                                    onClick = onUnavailableOption)
+                            }
+                            if (row.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
                     BidActionButton("weg!", true, Modifier.fillMaxWidth(), onClick = onPass)
                 }
                 else -> {
@@ -1153,7 +1195,7 @@ private fun BiddingPanel(
                         Suit.values().map { suit ->
                             val optionId = when (page) {
                                 BidMenuPage.FARBWENZ_SUIT -> "FARBWENZ_${suit.name}"
-                                BidMenuPage.SOLO_TOUT_SUIT -> "SOLO_TOUT_${suit.name}"
+                                BidMenuPage.FARBWENZ_TOUT_SUIT -> "FARBWENZ_TOUT_${suit.name}"
                                 BidMenuPage.SOLO_SUIT -> "SOLO_${suit.name}"
                                 else -> ""
                             }
@@ -1163,17 +1205,22 @@ private fun BiddingPanel(
                     choices.chunked(2).forEach { row ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             row.forEach { (suit, option) ->
-                                SuitChoiceCard(suit = suit,
-                                    label = if (page == BidMenuPage.SAUSPIEL_SUIT) "Sauspiel · ${suitLabel(suit)}" else suitLabel(suit),
+                                SuitChoiceCard(
+                                    suit = suit,
+                                    label = if (page == BidMenuPage.SAUSPIEL_SUIT) "Sauspiel · ${suitLabel(suit)}"
+                                        else suitLabel(suit),
                                     enabled = option?.enabled() == true && option.implemented(),
-                                    modifier = Modifier.weight(1f)) {
+                                    modifier = Modifier.weight(1f)
+                                ) {
                                     if (option?.implemented() == true) onAnnounce(option.id(), suit)
                                 }
                             }
                             if (row.size == 1) Spacer(Modifier.weight(1f))
                         }
                     }
-                    BidActionButton("Zurück", true, Modifier.fillMaxWidth()) { page = BidMenuPage.CONTRACTS }
+                    BidActionButton("Zurück", true, Modifier.fillMaxWidth()) {
+                        page = BidMenuPage.CONTRACTS
+                    }
                 }
             }
         }
@@ -1181,49 +1228,83 @@ private fun BiddingPanel(
 }
 
 @Composable
-private fun BidActionButton(label: String, enabled: Boolean, modifier: Modifier = Modifier,
-                            highlighted: Boolean = false, onClick: () -> Unit) {
-    Button(onClick = onClick, enabled = enabled, modifier = modifier.height(40.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = if (highlighted) Gold else Color(0xFFF1E7CF),
-            contentColor = Color(0xFF2A2118), disabledContainerColor = Color(0xFF4A4038),
-            disabledContentColor = Color(0xFF8E8372)), shape = RoundedCornerShape(6.dp)) {
-        Text(label, fontSize = 13.sp, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+private fun BidActionButton(
+    label: String,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    highlighted: Boolean = false,
+    onClick: () -> Unit
+) {
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.height(40.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = if (highlighted) Gold else Color(0xFFF1E7CF),
+            contentColor = Color(0xFF2A2118),
+            disabledContainerColor = Color(0xFF4A4038),
+            disabledContentColor = Color(0xFF8E8372)
+        ),
+        shape = RoundedCornerShape(6.dp)
+    ) {
+        Text(label, fontSize = 13.sp, textAlign = TextAlign.Center, maxLines = 1,
+            overflow = TextOverflow.Ellipsis)
     }
 }
 
 @Composable
-private fun SuitChoiceCard(suit: Suit, label: String, enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Column(modifier.clip(RoundedCornerShape(8.dp)).background(Color(0xFF3B3027))
-        .clickable(enabled = enabled, onClick = onClick).padding(vertical = 5.dp, horizontal = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+private fun SuitChoiceCard(
+    suit: Suit,
+    label: String,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier.clip(RoundedCornerShape(8.dp))
+            .background(Color(0xFF3B3027))
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(vertical = 5.dp, horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
         PlayingCard(GameCard(suit, Rank.SAU), Modifier.size(54.dp, 82.dp), dimmed = !enabled)
-        Text(label, color = if (enabled) Color.White else Color(0xFF8E8372), fontSize = 10.sp,
-            textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, color = if (enabled) Color.White else Color(0xFF8E8372),
+            fontSize = 10.sp, textAlign = TextAlign.Center, maxLines = 1,
+            overflow = TextOverflow.Ellipsis)
     }
 }
 
 @Composable
 private fun NoGamePolicyDialog(onChoose: (SchafkopfConfig.NoGamePolicy) -> Unit) {
-    AlertDialog(onDismissRequest = { }, title = { Text("Keiner spielt") }, text = {
-        Column {
-            SchafkopfConfig.NoGamePolicy.values().forEach { policy ->
-                TextButton(onClick = { onChoose(policy) }) {
-                    Text(when (policy) {
-                        SchafkopfConfig.NoGamePolicy.STOCK -> "Stock"
-                        SchafkopfConfig.NoGamePolicy.ZAMMWERFEN -> "Zusammenwerfen / neu geben"
-                        SchafkopfConfig.NoGamePolicy.RAMSCH -> "Ramsch"
-                        SchafkopfConfig.NoGamePolicy.KREUZBOCK -> "Kreuzbock"
-                        SchafkopfConfig.NoGamePolicy.MUSS_SPIEL -> "Muss-Spiel"
-                    })
+    AlertDialog(
+        onDismissRequest = { },
+        title = { Text("Keiner spielt") },
+        text = {
+            Column {
+                SchafkopfConfig.NoGamePolicy.values().forEach { policy ->
+                    TextButton(onClick = { onChoose(policy) }) {
+                        Text(when (policy) {
+                            SchafkopfConfig.NoGamePolicy.STOCK -> "Stock"
+                            SchafkopfConfig.NoGamePolicy.ZAMMWERFEN -> "Zusammenwerfen / neu geben"
+                            SchafkopfConfig.NoGamePolicy.RAMSCH -> "Ramsch"
+                            SchafkopfConfig.NoGamePolicy.KREUZBOCK -> "Kreuzbock"
+                            SchafkopfConfig.NoGamePolicy.MUSS_SPIEL -> "Muss-Spiel"
+                        })
+                    }
                 }
             }
-        }
-    }, confirmButton = { }, containerColor = Color(0xFFF4EEDF))
+        },
+        confirmButton = { },
+        containerColor = Color(0xFFF4EEDF)
+    )
 }
 
 @Composable
-private fun ResultDialog(result: GameSession.Outcome, scores: List<Int>, canReview: Boolean,
-                         onReview: () -> Unit, onNext: () -> Unit) {
+private fun ResultDialog(
+    result: GameSession.Outcome, scores: List<Int>,
+    canReview: Boolean, onReview: () -> Unit, onNext: () -> Unit
+) {
     val background = if (result.humanWon()) Color(0xFF2E6B3A) else Color(0xFF8E2A24)
     Dialog(onDismissRequest = { }) {
         Surface(shape = RoundedCornerShape(18.dp), color = background, shadowElevation = 10.dp) {
@@ -1239,32 +1320,25 @@ private fun ResultDialog(result: GameSession.Outcome, scores: List<Int>, canRevi
                         Row(Modifier.fillMaxWidth()) {
                             Column(Modifier.weight(1f)) {
                                 Text(playerResult.name(), color = Color.White)
-                                Text("${playerResult.eyes()} Augen · ${if (playerResult.won()) "Gewonnen" else "Verloren"}", color = Color(0xFFE8DCC4), fontSize = 12.sp)
+                                Text("${playerResult.eyes()} Augen · ${if (playerResult.won()) "Gewonnen" else "Verloren"}",
+                                    color = Color(0xFFE8DCC4), fontSize = 12.sp)
                             }
-                            Text(if (points > 0) "+${formatEuro(points)}" else formatEuro(points), color = Color.White,
-                                fontWeight = FontWeight.Bold, modifier = Modifier.width(78.dp), textAlign = TextAlign.End)
-                            Text(formatEuro(scores[seat]), color = Color(0xFFE8DCC4), modifier = Modifier.width(70.dp), textAlign = TextAlign.End)
+                            Text(if (points > 0) "+${formatEuro(points)}" else formatEuro(points),
+                                color = Color.White, fontWeight = FontWeight.Bold,
+                                modifier = Modifier.width(78.dp), textAlign = TextAlign.End)
+                            Text(formatEuro(scores[seat]), color = Color(0xFFE8DCC4), modifier = Modifier.width(70.dp),
+                                textAlign = TextAlign.End)
                         }
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (canReview) {
-                        Button(
-                            onClick = onReview,
-                            modifier = Modifier.weight(1f),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Color(0x33FFFFFF),
-                                contentColor = Color.White
-                            )
+                        Button(onClick = onReview, modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0x33FFFFFF), contentColor = Color.White)
                         ) { Text("Nachkarteln") }
                     }
-                    Button(
-                        onClick = onNext,
-                        modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Gold,
-                            contentColor = Color(0xFF2A2118)
-                        )
+                    Button(onClick = onNext, modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Color(0xFF2A2118))
                     ) { Text("Neues Spiel") }
                 }
             }
@@ -1281,16 +1355,25 @@ private fun DeckCutGraphic(onCut: (Int) -> Unit) {
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Tippe auf die Stelle, an der abgehoben wird.")
-        Canvas(modifier = Modifier.fillMaxWidth().height(160.dp)
-            .semantics { contentDescription = "Gemischter Kartenstapel. Tippe auf die Schnittstelle." }
-            .pointerInput(cutting) { detectTapGestures { offset ->
-                if (!cutting) {
-                    val selectedCut = ((offset.y / size.height) * 31f).toInt().coerceIn(0, 30) + 1
-                    cutCards = selectedCut
-                    cutting = true
-                    coroutineScope.launch { progress.animateTo(1f, animationSpec = tween(700)); onCut(selectedCut) }
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(160.dp)
+                .semantics { contentDescription = "Gemischter Kartenstapel. Tippe auf die Schnittstelle." }
+                .pointerInput(cutting) {
+                    detectTapGestures { offset ->
+                        if (!cutting) {
+                            val selectedCut = ((offset.y / size.height) * 31f).toInt().coerceIn(0, 30) + 1
+                            cutCards = selectedCut
+                            cutting = true
+                            coroutineScope.launch {
+                                progress.animateTo(1f, animationSpec = tween(700))
+                                onCut(selectedCut)
+                            }
+                        }
+                    }
                 }
-            } }) {
+        ) {
             val spacing = size.height / 38f
             val cardHeight = spacing * 6f
             val cardWidth = size.width * 0.78f
@@ -1300,8 +1383,10 @@ private fun DeckCutGraphic(onCut: (Int) -> Unit) {
                 val startY = spacing + index * spacing
                 val endY = spacing + destinationIndex * spacing
                 val top = startY + (endY - startY) * progress.value
-                drawRoundRect(Color(0xFF2B6CB8), Offset(left, top), Size(cardWidth, cardHeight), androidx.compose.ui.geometry.CornerRadius(8f, 8f))
-                drawRoundRect(Color.White, Offset(left + 3f, top + 2f), Size(cardWidth - 6f, cardHeight - 4f), androidx.compose.ui.geometry.CornerRadius(6f, 6f))
+                drawRoundRect(Color(0xFF2B6CB8), Offset(left, top), Size(cardWidth, cardHeight),
+                    androidx.compose.ui.geometry.CornerRadius(8f, 8f))
+                drawRoundRect(Color.White, Offset(left + 3f, top + 2f), Size(cardWidth - 6f, cardHeight - 4f),
+                    androidx.compose.ui.geometry.CornerRadius(6f, 6f))
             }
             if (!cutting) {
                 val cutLineY = spacing + cutCards * spacing
@@ -1317,8 +1402,12 @@ private fun sortHandForSnapshot(snapshot: GameSession.Snapshot): List<GameCard> 
     val contract = when (snapshot.contractType()) {
         GameType.RUFSPIEL -> RufspielContract(player, snapshot.contractSuit() ?: Suit.EICHEL)
         GameType.FARBSOLO -> SoloContract(player, snapshot.contractSuit() ?: Suit.EICHEL, snapshot.tout())
-        GameType.WENZ -> if (snapshot.contractSuit() == null) WenzContract(player, snapshot.tout()) else WenzContract(player, snapshot.contractSuit())
-        GameType.FARBWENZ -> WenzContract(player, snapshot.contractSuit())
+        GameType.WENZ -> if (snapshot.contractSuit() == null) {
+            WenzContract(player, snapshot.tout())
+        } else {
+            WenzContract(player, snapshot.contractSuit())
+        }
+        GameType.FARBWENZ -> WenzContract(player, snapshot.contractSuit(), snapshot.tout())
         GameType.GEIER -> GeierContract(player)
         GameType.BETTEL -> BettelContract(player)
         GameType.RAMSCH -> RamschContract()
@@ -1330,6 +1419,9 @@ private fun sortHandForSnapshot(snapshot: GameSession.Snapshot): List<GameCard> 
     return HandDisplayOrder.sortForStage(snapshot.hand(), contract, contractClosed)
 }
 
-internal fun suitLabel(suit: Suit): String = when (suit) { Suit.SCHELLEN -> "Schelln"; else -> suit.displayName() }
+internal fun suitLabel(suit: Suit): String = when (suit) {
+    Suit.SCHELLEN -> "Schelln"
+    else -> suit.displayName()
+}
 
 private fun shuffledDeck(): Deck = Deck().apply { shuffle(Random()) }

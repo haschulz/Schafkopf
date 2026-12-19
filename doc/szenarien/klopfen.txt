@@ -1,0 +1,53 @@
+# Szenarien: Klopfen nach den ersten vier Karten
+#
+# Felder wie in kartenspiel.txt, dazu:
+#   art:       klopfen
+#   hand:      die ersten vier Karten
+#   erwartet:  ja | nein
+
+szenario: klopfen-zwei-ober-unter-und-sau
+art: klopfen
+quelle: Nutzer 17.11.2026
+stand: gruen
+hand: Gras-Ober, Schellen-Ober, Herz-Unter, Eichel-Sau
+erwartet: ja
+grund: Zwei Ober, ein Unter und eine Sau auf den ersten vier Karten.
+
+szenario: klopfen-vier-truempfe
+art: klopfen
+quelle: sauspiel.de Lange Karte 2; sauspiel.de Goldene Regel 2
+stand: gruen
+hand: Herz-Ober, Schellen-Unter, Herz-9, Herz-7
+erwartet: ja
+grund: Mit vier Trümpfen wird immer geklopft.
+
+szenario: klopfen-zwei-ober-und-sau
+art: klopfen
+quelle: sauspiel.de Lange Karte 2; sauspiel.de Goldene Regel 2
+stand: gruen
+hand: Gras-Ober, Schellen-Ober, Eichel-Sau, Gras-9
+erwartet: ja
+grund: Zwei Ober und eine Fehl-Sau.
+
+szenario: klopfen-drei-fehlsauen
+art: klopfen
+quelle: sauspiel.de Lange Karte 2; sauspiel.de Goldene Regel 2
+stand: offen
+hand: Eichel-Sau, Gras-Sau, Schellen-Sau, Eichel-9
+erwartet: ja
+grund: Ohne Trumpf, aber mit drei Fehl-Sauen: Man wird gerufen, oder ein Wenz ist möglich.
+
+szenario: klopfen-ein-ober-reicht-nicht
+art: klopfen
+quelle: sauspiel.de Lange Karte 2
+stand: gruen
+hand: Eichel-Ober, Gras-9, Schellen-8, Eichel-7
+erwartet: nein
+grund: Es braucht mindestens drei Karten, die für ein eigenes Spiel taugen.
+
+szenario: klopfen-schwache-karten
+art: klopfen
+stand: gruen
+hand: Eichel-9, Gras-8, Schellen-König, Herz-7
+erwartet: nein
+grund: Ein kleiner Trumpf und nichts dazu.

@@ -1,0 +1,84 @@
+# Szenarien: Spielansage
+#
+# Geprüft wird die erste Runde: Meldet sich der Bot mit diesem Blatt ("Dad"), und welche Spielart
+# hat er dabei im Sinn? Die Karten der anderen spielen hier keine Rolle.
+# Die Verhandlung der zweiten Runde wird hier noch nicht geprüft.
+#
+# Felder wie in kartenspiel.txt, dazu:
+#   art:       ansage
+#   hand:      acht Karten
+#   typ:       maurer | solide | zocker | alle   (Standard: solide; "alle" prüft alle drei Bot-Typen)
+#   erwartet:  weiter | sauspiel | farbwenz | wenz | solo   (mehrere möglich)
+#   nicht:     Spielarten, die falsch sind
+
+szenario: ansage-hans-blatt-ist-kein-spiel
+art: ansage
+quelle: Partie vom 17.11.2026, Hans spielte damit ein Eichel-Solo und machte 3 Augen
+stand: offen
+typ: alle
+hand: Eichel-Ober, Schellen-Ober, Eichel-10, Eichel-8, Gras-König, Gras-7, Schellen-8, Herz-7
+erwartet: weiter
+grund: Zwei Ober ohne Unter, im Eichel-Solo nur vier Trümpfe, keine Sau. Der Gegner kann fast alle Augen machen.
+
+szenario: ansage-kein-solo-ohne-ober
+art: ansage
+regel: N-Blatteinstufung
+quelle: Nutzer 17.11.2026
+stand: offen
+typ: alle
+hand: Eichel-Unter, Gras-Unter, Herz-Unter, Gras-Sau, Gras-10, Gras-König, Gras-9, Eichel-Sau
+erwartet: farbwenz, wenz
+nicht: solo, weiter
+grund: Ein Solo ohne Ober ist nicht zu gewinnen. Mit drei Untern, vier Gras und einer Sau ist das ein Gras-Farbwenz oder ein Wenz.
+
+szenario: ansage-kein-solo-wenn-drei-ober-fehlen
+art: ansage
+quelle: Nutzer 14.11.2026, Sepps Gras-Solo
+stand: offen
+typ: alle
+hand: Schellen-Ober, Herz-Unter, Schellen-Unter, Gras-Sau, Gras-10, Gras-9, Eichel-König, Herz-8
+nicht: solo
+grund: Im Gras-Solo fehlen drei Ober und zwei Unter. Damit ist kein Solo zu gewinnen.
+
+szenario: ansage-klares-solo
+art: ansage
+quelle: sauspiel.de Lange Karte 7
+stand: gruen
+typ: alle
+hand: Eichel-Ober, Gras-Ober, Herz-Ober, Eichel-Unter, Herz-Sau, Herz-10, Herz-9, Eichel-Sau
+erwartet: solo
+grund: Sieben Herz-Trümpfe mit drei Laufenden, beiden Schmiertrümpfen und einer blanken Sau.
+
+szenario: ansage-klarer-wenz
+art: ansage
+quelle: sauspiel.de Lange Karte 5
+stand: offen
+typ: alle
+hand: Eichel-Unter, Gras-Unter, Herz-Unter, Eichel-Sau, Eichel-10, Gras-Sau, Schellen-Sau, Schellen-10
+erwartet: wenz
+grund: Drei Unter mit dem Eichel-Unter, drei Sauen, zwei davon mit Zehn besetzt.
+
+szenario: ansage-sauspiel-grundmuster
+art: ansage
+quelle: Dillig 1.1
+stand: gruen
+hand: Gras-Ober, Eichel-Unter, Herz-Sau, Herz-9, Herz-7, Eichel-König, Eichel-8, Schellen-9
+erwartet: sauspiel
+grund: Fünf Trümpfe mit einem hohen Ober und einem Schmiertrumpf, Gras ist frei.
+
+szenario: ansage-sauspiel-mit-sechs-truempfen
+art: ansage
+quelle: sauspiel.de Lange Karte 3; sauspiel.de Goldene Regel 1
+stand: offen
+hand: Herz-Ober, Schellen-Ober, Gras-Unter, Herz-10, Herz-König, Herz-8, Eichel-9, Gras-7
+erwartet: sauspiel
+nicht: solo
+grund: Sechs Trümpfe mit Ober und Unter reichen für ein Sauspiel, aber nicht für ein Solo.
+
+szenario: ansage-schwaches-blatt-weiter
+art: ansage
+stand: gruen
+typ: alle
+hand: Herz-8, Schellen-Unter, Eichel-König, Eichel-9, Gras-10, Gras-8, Schellen-9, Schellen-7
+erwartet: weiter
+grund: Zwei kleine Trümpfe, keine Sau.

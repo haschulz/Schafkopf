@@ -5,9 +5,23 @@ These instructions apply to the entire repository.
 ## Source of Truth
 
 - Read `doc/plan/plan.md` before implementing Schafkopf product or strategy work. Treat it as the reviewed backlog and update its status, evidence, and remaining work when a plan item changes.
+- Read the relevant files under `doc/wissen/` before changing bidding, card play, inference, or scoring. Take conventions and rules of thumb from there or from an explicit user decision, and cite the catalogue ID (for example `RG1`) in tests and bot explanations. Do not invent Schafkopf knowledge. `doc/wissen/nutzerwissen.md` records the user's own statements from earlier chats and takes precedence over the external sources.
+- Bot behaviour is specified by the scenarios under `doc/szenarien/`, checked by `SzenarienTest` (report: `target/szenarien-bericht.txt`). Turn every user remark about a game situation into a scenario. Never weaken a scenario to make it pass; only the user changes an expected card.
 - Preserve the user's stated rules and examples. If the plan and an older code comment disagree, verify the rule against the recorded user decisions before changing behavior.
 - If a requirement is ambiguous, incomplete, or conflicts with another requirement, ask focused clarifying questions before editing. Do not guess game rules, ranking, tariff semantics, visual-asset rights, or acceptance criteria.
 - Do not claim a strategy, model, or visual design is complete based only on an aggregate score, a successful build, or an approximate screenshot.
+
+## Project Skills
+
+Use the repository skills under `.github/skills/` for the scoped workflows:
+
+- `/plan-task` scopes a request to the reviewed backlog and resolves requirements before implementation.
+- `/plan-review` reviews a proposed work package before changes.
+- `/plan-execute` implements one bounded, approved slice and records factual evidence in `doc/plan/plan.md`.
+- `/plan-execution-review` reviews one completed slice without editing it.
+- `/policy-candidate-review` evaluates bot/genome candidates without training or activating them.
+
+These skills do not authorize branches, worktrees, commits, PRs, external tickets, or usage tracking. Follow the worktree-safety and approval rules below.
 
 ## Worktree Safety
 

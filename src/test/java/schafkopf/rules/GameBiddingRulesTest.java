@@ -35,6 +35,7 @@ class GameBiddingRulesTest {
         GameContract wenz = new WenzContract(caller);
         GameContract farbwenz = new WenzContract(caller, Suit.GRAS);
         GameContract wenzTout = new WenzContract(caller, true);
+        GameContract farbwenzTout = new WenzContract(caller, Suit.GRAS, true);
         GameContract rufspiel = new RufspielContract(caller, Suit.EICHEL);
         caller.setHand(java.util.Arrays.stream(Suit.values())
             .flatMap(suit -> java.util.stream.Stream.of(new Card(suit, Rank.OBER), new Card(suit, Rank.UNTER)))
@@ -53,6 +54,9 @@ class GameBiddingRulesTest {
         assertTrue(rules.supports(schafkopf.model.GameType.SIE));
         assertFalse(rules.canAnnounce(rufspiel, farbwenz));
         assertFalse(rules.canAnnounce(farbwenz, wenz));
+        assertFalse(rules.canAnnounce(wenz, solo));
+        assertFalse(rules.canAnnounce(farbwenzTout, farbwenzTout));
+        assertFalse(rules.canAnnounce(farbwenz, farbwenzTout));
         assertFalse(rules.canAnnounce(wenz, solo));
         assertFalse(rules.canAnnounce(wenzTout, soloTout));
         assertFalse(rules.canAnnounce(solo, soloTout));

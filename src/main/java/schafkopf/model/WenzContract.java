@@ -38,7 +38,7 @@ public class WenzContract implements GameContract {
         this(caller, null, tout);
     }
 
-    private WenzContract(Player caller, Suit trumpSuit, boolean tout) {
+    public WenzContract(Player caller, Suit trumpSuit, boolean tout) {
         this.caller = Objects.requireNonNull(caller, "Caller must not be null");
         this.trumpSuit = trumpSuit;
         this.type = (trumpSuit != null) ? GameType.FARBWENZ : GameType.WENZ;
@@ -140,7 +140,8 @@ public class WenzContract implements GameContract {
     @Override
     public String displayName() {
         if (type == GameType.FARBWENZ) {
-            return "Farbwenz auf " + trumpSuit.displayName() + " (gespielt von " + caller.name() + ")";
+            return "Farbwenz auf " + trumpSuit.displayName() + (tout ? " Tout" : "")
+                    + " (gespielt von " + caller.name() + ")";
         }
         return "Wenz" + (tout ? " Tout" : "") + " (gespielt von " + caller.name() + ")";
     }

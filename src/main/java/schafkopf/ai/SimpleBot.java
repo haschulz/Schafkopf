@@ -317,9 +317,7 @@ public class SimpleBot {
                 featuresByAction.put(card.shortName(), features);
                 scores.put(card.shortName(), scoreCardFeatures(features, rolePrefix, prefix));
             }
-        Card selected = legalMoves.stream()
-                .max(Comparator.comparingDouble(card -> scores.get(card.shortName())))
-            .orElse(recommendation.card());
+        Card selected = recommendation.card();
             traceSink.accept(new DecisionTrace(
                 genome.id(),
                 DecisionTrace.Stage.CARD_PLAY,
@@ -332,9 +330,7 @@ public class SimpleBot {
                 recommendation.tacticalReasoning()));
         Map<String, Double> contributions = cardContributions(
             featuresByAction.get(selected.shortName()), rolePrefix, prefix);
-        String decision = selected.equals(recommendation.card())
-                ? "Genom bestätigt den Heuristikvorschlag"
-                : "Genom weicht vom Heuristikvorschlag ab";
+        String decision = "Heuristikvorschlag ist maßgeblich; Genomscore nur Diagnose";
         String reasoning = recommendation.tacticalReasoning() + " | " + decision + ": "
                 + summarizeContributions(contributions);
         return new MoveExplanation(player, selected, recommendation.ruleRequirement(), reasoning, true);

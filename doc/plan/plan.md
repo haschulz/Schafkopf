@@ -1,65 +1,81 @@
-# Schafkopf: Umsetzungs- und Qualitätsplan
+# Schafkopf: Umsetzungsplan
 
-**Stand:** 17. November 2026
-**Zweck:** Reviewbarer Plan für eine separate Implementierungskonversation. Dieses Dokument ist die fortzuschreibende Quelle der Wahrheit für Status, Entscheidungen und Abnahmekriterien.
+**Stand:** 19. Dezember 2026 (Neufassung; am Abend um Szenarien, Wissen aus den früheren Chats und Entscheidungen des Nutzers ergänzt)
+**Zweck:** Reviewbarer Plan und fortzuschreibende Quelle der Wahrheit für Status, Entscheidungen und Abnahmekriterien.
+
+Der bisherige Plan mit allen Nachweisen bis zum 15. Dezember 2026 liegt unverändert unter [archiv/plan-bis-2026-12-19-genom-ansatz.md](archiv/plan-bis-2026-12-19-genom-ansatz.md).
+
+## Stand in Kürze
+
+- Die App läuft. Regeln, Abrechnung, Kartenbilder und der zweistufige Ansageablauf sind vorhanden.
+- Das Kartenspiel und die Ansage der Bots sind nicht brauchbar. Die Ursachen sind an einzelnen Lagen belegt (Schritt 1).
+- Der genetische Ansatz ist aufgegeben. An seine Stelle treten Faustregeln, Buchführung, Schlussfolgern und Vorausrechnen.
+- Das Fachwissen aus den Quellen und aus den früheren Chats liegt unter `doc/wissen/`.
+- Unter `doc/szenarien/` liegen 35 Szenarien. Der heutige Bot besteht 20, 14 nicht, eines ist eine offene Frage.
+- Am Spielcode wurde seit der Richtungsentscheidung nichts geändert; neu sind nur der Szenario-Prüflauf und Dokumente.
+
+## Nächste Schritte
+
+1. **Nutzer:** die Szenarien in `doc/szenarien/` durchsehen und erwartete Karten bestätigen oder korrigieren. Die Frage zur Ruffarbe ist entschieden: in dieser Lage Dillig 3.4, Gras-7.
+2. **Agent:** Schritt 2, Faustregeln entscheiden die Karte, bis alle Kartenspiel-Szenarien bestehen.
+3. **Agent:** Schritt 3, Schneider-Wertung berichtigen.
+4. **Nutzer:** neue Version auf dem Pixel spielen; jede Beanstandung wird ein Szenario.
+5. **Agent:** Szenarien aus dem Buch von Wiesegger ausbauen, dann Schritt 4 (Buchführung) und Schritt 5 (Blatteinstufung).
 
 ## Ziel
 
-Eine offlinefähige Android-App für Schafkopf, die sich visuell am bayerischen Blatt orientiert, Regeln und Ansagefolge korrekt umsetzt, nachvollziehbar spielt und ihre Qualität nicht nur mit Gesamtstatistiken, sondern auch mit fachlich prüfbaren Situationen belegt.
+Eine offlinefähige Android-App für Schafkopf mit bayerischem Blatt, deren Bots erkennbar Schafkopf spielen: Sie halten die festen Regeln ein, folgen bekannten Faustregeln, zählen mit, ziehen Schlüsse aus dem Spielverlauf, schätzen ihr Blatt vor der Ansage ein und können jede Ansage und jede Karte begründen.
 
-## Geprüfter bisheriger Stand
+## Richtungsentscheidung vom 19. Dezember 2026
 
-Die Projekt-Konversationen vom 5. bis 15. November 2026 wurden mit dem aktuellen Arbeitsstand abgeglichen. Vor Ausführung von Arbeitspaket 0 zeigte `git status --short` ausschließlich die bereits bestehende Änderung an `doc/plan/plan.md`; ungetrackte Dateien gab es nicht. Diese Änderung wurde erhalten. Kein Reset, Restore oder pauschales Aufräumen.
+Der genetische Algorithmus wird als Grundlage der Spielstärke aufgegeben. Die bisherigen Arbeitspakete zu Genom, Training und Kandidatenfreigabe sind gestrichen (Entscheidung des Nutzers).
 
-### Richtig oder grundsätzlich vorhanden
+Befund, der dazu geführt hat:
 
-- Der Regelkern stellt legale Züge, Bedienpflicht, Trumpf- und Kartenrangfolgen sowie Ergebnis- und Tarifberechnung bereit. Die Kartenhand kann nach Spielart sortiert und nicht legale Karten können abgedunkelt werden.
-- Die Android-App ist lokal/offline spielbar. Sitzplätze, Augen, Stiche, letzter Stich, echte Bietrunde und Bot-Kartenspiel sind vorhanden.
-- Der Ansageruf ist von der Spielwahl getrennt: „Spiele!/Auch!/Weiter“, danach Auswahl einer höher zulässigen Spielart. Die aktuell implementierte Grundrangfolge ist Sauspiel < Farbwenz < Wenz < Farbsolo; Wenz Tout und Farbsolo Tout liegen höher. Nur die zuvor freigegebenen Tout-Varianten dürfen angeboten werden.
-- Ansagerunden werden als Ereignisse gespeichert und mit etwa 700 ms langen Sprechblasen an den vier Sitzen gezeigt. Die Partie wartet währenddessen mit der Kartenanimation.
-- Rückhand-Abheben ist an die Sitzfolge gebunden; wenn ein Bot abhebt, wird ein zufälliger Schnitt simuliert. Die vier ersten Karten und eine menschliche Klopfen-Entscheidung sind im Android-Ablauf vorhanden.
-- Ausgespielte Karten fliegen zum Tisch; ein abgeschlossener Stich wandert zum Gewinner.
-- Spielstände können nach dem Start der Session gespeichert und wiederhergestellt werden. Nachkarteln bewertet Kartenentscheidungen mit gesampelten, zum bisherigen Spielverlauf passenden Kartenverteilungen.
+- Die Faustregeln stehen im Code, aber [SimpleBot.java](../../src/main/java/schafkopf/ai/SimpleBot.java) bewertet danach jede legale Karte mit Genomgewichten neu und kann den Regelvorschlag überstimmen.
+- Am 18. Dezember 2026 mit dem Genom `role-composite-generation-5-2` aus `config/policy-genome.properties` nachgestellt:
+  - Wenz-Solist am Ausspiel: Regelvorschlag Eichel-Unter, gespielt wird die Schellen-Sieben.
+  - Verteidiger im Herz-Solo, Partner führt sicher mit der Gras-Sau: Regelvorschlag Schellen-Sau schmieren, gespielt wird die Herz-Neun, die dem Partner den Stich nimmt. Das tritt auch mit dem Basis-Genom auf.
+- Die Buchführung in `GameMemory` kennt gefallene Karten, Augen und sicher freie Farben, aber kein Bild davon, wer welche Karte wahrscheinlich hält. Schlüsse aus Ansage und Verhalten zieht der Bot im Spiel nicht.
+- Das Vorausrechnen für Kartenzüge (`DecisionAnalysis`) ist vorhanden, im Spielablauf der App aber nicht eingeschaltet. Die Ansage simuliert nur acht Verteilungen.
 
-### Teilweise vorhanden oder nicht belegt
+## Ansatz
 
-- Die ursprünglichen Compose-Kartenfronten wurden am 17. November 2026 durch 32 zugeschnittene Einzelkarten aus der vom Nutzer selbst erstellten 4×8-Vorlage ersetzt. Die alten Vektorhilfen sind im Code noch vorhanden; der Kartenrücken bleibt gezeichnet.
-- Die Ansage- und Ausspielstrategie beruht wesentlich auf Genomgewichten und Heuristiken. Das Genom kann vorhandene Merkmale gewichten, aber keine fehlenden taktischen Regeln erfinden. Positive Gesamt-Holdouts beweisen keine gute Leistung jeder Spielart und Rolle; die Rollendokumentation weist weiterhin deutliche Schwächen aus.
-- Die Merkmale und Trainingsziele haben fundamentale Fehlbewertungen zugelassen. Insbesondere kann eine gemeinsame Trumpf-/Spitzenzahl die Ober-Unter-Rangfolge verwässern; die endgültige Policy kann außerdem eine einfache Heuristik überstimmen.
-- Das aktuelle Spiel speichert für die Bots nicht ausreichend, warum ein konkretes Spiel oder eine Karte gewählt wurde. Die gespeicherten Ansageblasen zeigen den Ablauf, nicht die Bewertungsmerkmale oder Kandidatenscores.
-- Der Nachkarteln-Prototyp prüft Kartenentscheidungen, nicht die Qualität der ursprünglichen Spielansage. Die Android-Oberfläche verwendet dafür nur 40 Stichproben; das ist keine belastbare Gewinnwahrscheinlichkeitsmessung.
-- Der Einsatzfaktor wird als Gesamtwert angezeigt, aber die Zahl und Identität der Klopfer sowie Klopfen, Stock, Kontra und Retour werden nicht sichtbar getrennt. Stock bis maximal 32-fach ist nicht in den Android-Spielablauf integriert; „alle passen“ führt dort derzeit direkt zu Ramsch.
-- Ein versehentlich gestartetes „Auch!“ kann in der nachfolgenden Spielwahl nicht mit einer expliziten Zurück-Aktion aufgehoben werden. „Weiter“ ist kein gleichwertiges Zurück, weil es die Bietrunde abschließt.
-- Ein Abbruch während Abheben oder nach den vier Klopfkarten wird nicht wie ein laufender Spielstand wiederhergestellt; die Zwischenhände liegen vor Session-Erstellung nur im UI-Speicher.
-- Eine Kamera-/Kartenerkennung ist nicht implementiert. Die App erzeugt virtuelle Karten; sie scannt kein physisches Blatt.
+| Schicht | Aufgabe | Lernt? |
+| --- | --- | --- |
+| Regeln | legale Züge, Stichgewinn, Abrechnung; fest und deterministisch | nein |
+| Buchführung | je Sitz: wer hat welche Karte sicher, möglicherweise, sicher nicht; Augenstand und fehlende Augen | nein |
+| Schlussfolgern | Ansage und Verhalten machen Verteilungen wahrscheinlicher oder unwahrscheinlicher | nein |
+| Faustregeln | benannte Regeln je Spielart, Rolle, Position und Phase schlagen eine Karte samt Grund vor | nein |
+| Vorausrechnen | Kandidatenkarten auf passenden Verteilungen ausspielen; letzte Stiche exakt | nein |
+| Blatteinstufung | dieselbe Maschine vor der Ansage: Gewinnchance, Auszahlung, bester und schlechtester Fall | nein |
+| Nachkarteln | je Entscheidung festhalten, welche Annahme falsch war | liefert Befunde |
+| Spielerprofile | jeder Bot hat eigene Schwellen und Neigungen und weicht bei nahezu gleichwertigen Möglichkeiten leicht zufällig ab | nein |
+| Regeln weiterentwickeln | neue Faustregeln als Kandidaten aufnehmen, am Szenarienkatalog prüfen, unbewährte abschalten | ja, über Szenarien |
 
-## Arbeitsregeln
+Faustregeln werden nicht von gelernten Gewichten überstimmt. Von einer Faustregel weicht ein Bot nur ab, wenn das Vorausrechnen einen belegten Vorteil zeigt, und er protokolliert den Grund.
 
-1. Vor dem ersten Code-Edit den bestehenden Git-Status, relevante Tests und ungetrackte Dateien protokollieren. Bestehende Änderungen niemals verwerfen.
-2. Regelentscheidung, Strategieempfehlung und tatsächlicher Spielausgang getrennt dokumentieren. Eine verlorene einzelne Partie beweist nicht, dass die Gewinnchance exakt null war.
-3. Fachliche Grundregeln als lesbare, testbare Regeln implementieren. Lernen/Optimierung darf diese Regeln nicht umgehen oder illegale Züge erzeugen.
-4. Kein Genom und kein Modell wird automatisch zum Standard. Kandidaten werden erst nach Szenariotests und unabhängiger, rollenbezogener Validierung aktiviert.
-5. Dieses Dokument nach jedem Arbeitspaket aktualisieren: Status, geänderte Dateien, Testnachweis, offene Punkte und gegebenenfalls neue Entscheidungen.
-6. Jedes Implementierungspaket muss eine gemessene Testabdeckung von mehr als 80 % nach dem im Projekt verwendeten Coverage-Bericht nachweisen und darf keine offenen SonarQube-Kommentare/Findings hinterlassen. Beide Nachweise sind vor Abschluss zu dokumentieren; nicht ausführbare oder nicht bestandene Qualitätsprüfungen verhindern den Abschluss.
+Maßstab für jede Änderung am Spiel der Bots ist der Szenarienkatalog unter `doc/szenarien/`: Blatt, Lage, erwartete Karte oder Ansage, Begründung.
 
-## Agent-Workflow
+## Wissensbasis
 
-- `/plan-review` prüft diesen Plan und den nächsten angefragten Arbeitsschritt lesend. Bei unklaren Anforderungen stellt der Agent gezielte Rückfragen und stoppt, statt Annahmen zu treffen.
-- `/plan-execute` implementiert genau ein vom Nutzer benanntes oder eindeutig nächstes Arbeitspaket, führt die passenden Tests aus und aktualisiert dieses Dokument mit den tatsächlichen Nachweisen.
-- Kein automatischer Commit, Branch, Worktree, PR, Jira-Vorgang oder Team-/Nutzungsprotokoll. Bestehende Änderungen bleiben unangetastet.
-- Empfohlener Start in einem neuen Chat: `/plan-review` für den konkreten nächsten Schritt, danach `/plan-execute Arbeitspaket 0`.
+Das Fachwissen aus den vom Nutzer genannten Quellen liegt unter [doc/wissen/](../wissen/README.md):
 
-## Arbeitspakete
+- [regeln.md](../wissen/regeln.md): Regeln aus den Quellen, Abgleich mit Vertrag und Code
+- [faustregeln.md](../wissen/faustregeln.md): Katalog mit Kennungen (G, RS, RG, AS, AW, AG) und Schlüssen (I)
+- [blattbewertung.md](../wissen/blattbewertung.md): Mindestblätter für Klopfen und Ansage
+- [wahrscheinlichkeiten.md](../wissen/wahrscheinlichkeiten.md): Verteilungszahlen, nachgerechnet
+- [spielansage.md](../wissen/spielansage.md): Referenz-Maske und Ablauf der Ansage
+- [nutzerwissen.md](../wissen/nutzerwissen.md): Faustregeln, Blatteinstufung und Wünsche des Nutzers aus den früheren Chats; geht den Quellen vor
 
-### 0. Bestand und Regelvertrag einfrieren
+## Regelvertrag
 
-- Den Git-Status vor Änderungen erfassen. Vorhandene Änderungen und ungetrackte Dateien erhalten und nach umgesetzt, offen oder nicht zugehörig inventarisieren; bei sauberem Arbeitsbaum diesen Zustand festhalten.
-- Als Regelbasis gilt *Schafkopfschule e.V., Schafkopfregeln*, Stand April 2024 (insbesondere §§ 4.1–4.2, 5.3 und 6.2). Die folgenden ausdrücklich bestätigten Projektregeln ergänzen bzw. konkretisieren die dort als üblich oder frei vereinbar beschriebenen Punkte:
+Regelbasis ist *Schafkopfschule e.V., Schafkopfregeln*, Stand April 2024. Die folgenden vom Nutzer bestätigten Projektregeln ergänzen sie. Die Tabelle ist unverändert aus dem bisherigen Plan übernommen; Ergänzungen vom 19. Dezember 2026 stehen darunter.
 
 | Bereich | Verbindlicher Vertrag |
 | --- | --- |
-| Ansagefolge und Rang | Zwei getrennte Runden in Sitzfolge: In der ersten Intent-Runde sagt der erste interessierte Spieler `Dad` (bayerisch für „Spiele!“), weitere interessierte Spieler sagen `Auch`, alle anderen `Weiter`. Dabei wird noch kein Vertrag festgelegt oder aus der Hand des Rufers angezeigt. Danach sagen nur die `Dad`-/`Auch`-Spieler konkrete, legale Verträge in Sitzfolge an. Der erste nennt ein Spiel; jeder folgende muss den aktuellen Rang strikt überbieten oder `weg!` sagen. Rangfolge: Sauspiel < Farbwenz < Wenz < Farbsolo < Wenz Tout < Farbsolo Tout < Sie. Nach dem höchsten gültigen Vertrag startet das Spiel; die Partner müssen dem Vertrag nicht gesondert zustimmen. |
-| Erlaubte Spiele | Für die Ansage sind Sauspiel, Farbwenz, Wenz und Farbsolo sowie ausschließlich Wenz Tout und Farbsolo Tout freigegeben. `Sie` wird bei allen vier Obern und Untern automatisch angesagt und ohne Kartenspiel gewonnen. Keine zusätzlichen Spielarten oder Tout-Varianten ohne Freigabe. |
+| Ansagefolge und Rang | Zwei getrennte Runden in Sitzfolge: In der ersten Intent-Runde sagt der erste interessierte Spieler `Dad`, weitere interessierte Spieler sagen `Auch`, alle anderen `Weiter`; dabei wird noch kein Vertrag festgelegt. In der anschließenden Vertragsrunde können Interessenten zunächst nur neutrale Kategorien sagen („Ich probiere Wenz“, „Ich probiere Solo-Tout“, „Ich probiere Farbwenz-Tout“). Erst nach Abschluss der Rundwahl wird der endgültige Vertrag inklusive Farbe und Tout konkret angesagt („Gut, dann spiele ich Herz-Solo-Tout!“). Rangfolge: Sauspiel < Farbwenz < Wenz < Farbsolo < Farbwenz-Tout < Wenz-Tout < Farbsolo-Tout < Sie. Nach dem höchsten gültigen Vertrag startet das Spiel. |
+| Erlaubte Spiele | Für die Ansage sind Sauspiel, Farbwenz, Wenz und Farbsolo sowie ausschließlich Farbwenz-Tout, Wenz-Tout und Farbsolo-Tout freigegeben. `Sie` wird bei allen vier Obern und Untern automatisch angesagt und ohne Kartenspiel gewonnen. Keine zusätzlichen Spielarten oder Tout-Varianten ohne Freigabe. |
 | Sitzfolge | Vorhand (links vom Geber) sagt zuerst an und spielt den ersten Stich aus. Rückhand hebt ab. |
 | Klopfen | Projektregel, nicht in der PDF geregelt: nach vier Karten; jeder Spieler darf höchstens einmal klopfen. |
 | Alle passen | PDF-Grundregel: zusammenwerfen und beim nächsten Geber neu geben. Projektoptionen: Stock oder Zusammenwerfen/neues Geben; Default ist Stock. Jeder STOCK erhöht ausschließlich den Stock-Zähler um eine Verdopplung; er bleibt bis zum nächsten gespielten Spiel erhalten und ist auf fünf Verdopplungen (Faktor 32) begrenzt. Danach erscheint „Max. Stock erreicht!“. ZAMMWERFEN erhöht den Zähler nicht und startet kein Spiel. Ramsch, Kreuzbock und Muss-Spiel werden dadurch nicht zu ausführbaren Folgen von „alle passen“. |
@@ -68,132 +84,228 @@ Die Projekt-Konversationen vom 5. bis 15. November 2026 wurden mit dem aktuellen
 | Regionale Optionen | Abweichungen von der PDF-Basis nur als ausdrücklich benannte Einstellung. Für „alle passen“ sind ausschließlich Stock und Zusammenwerfen/neues Geben freigegeben; der Default ist Stock. |
 | Optionsdarstellung | Alle Spiel- und No-Game-Optionen werden sichtbar und anklickbar angezeigt. Implementierte Optionen führen ihre Funktion aus; nicht implementierte Optionen zeigen ein Popup mit „Gibts noch ned!“ und verändern weder Spielzustand noch Vertrag. |
 
-- Die Rangfolge und die Menge der tatsächlich angebotenen Android-Verträge gegen `GameBiddingRules` prüfen. Tests dürfen keine nicht freigegebenen Spielarten oder Tout-Varianten zulassen.
-- Den aktuellen Code gegen den Vertrag prüfen. Jede Abweichung mit betroffener Stelle, Testnachweis und zuständigem Folgepaket festhalten; die Implementierung von Stock, Abrechnung und Kontra-/Retour-Zeitfenstern nicht stillschweigend in dieses Bestands- und Vertragsarbeitspaket ziehen.
-- Testergebnisse und nicht ausführbare Geräteprüfungen dokumentieren. Keine bestehenden Änderungen verwerfen.
+Ergänzungen vom 19. Dezember 2026 (Entscheidungen des Nutzers):
 
-**Festgestellte Abweichungen, Folgepaket 1:**
-- `GameSession.pass()` startet bei „alle passen“ fest Ramsch, statt die bestätigte Auswahl STOCK (Default) oder ZAMMWERFEN umzusetzen. `SchafkopfConfig` enthält weitere No-Game-Policies, die nicht Teil der freigegebenen Auswahl sind.
-- `Tariff.minimumLaufende()` zählt Farbwenz ab zwei statt drei Laufenden. Tout verdoppelt den Einzelspielpreis nicht und kann weiterhin Schneider/Schwarz berechnen. `ContractRulesTest` sichert derzeit noch dieses alte Tout-Verhalten ab.
-- `BettingState` zählt Kontra und Retour, erzwingt aber weder das bestätigte Zeitfenster noch, dass nur Gegenspieler Kontra und Spieler/gerufener Partner Retour geben.
-- Die Tarifdefaults 10/20/50 ct und der einzelne Stockfaktor ×2 in `SchafkopfConfig` entsprechen dem Vertrag. Nicht umgesetzt sind der kumulative Stock-Faktor bis ×32 und die Auswahl des No-Game-Ablaufs in der Android-Session.
+- **Schneider:** Die Gegenspieler sind mit 30 Augen schneiderfrei, die Spielerpartei erst mit 31. Das entspricht den Regeln der Schafkopfschule.
+- **Ansage, Farbe zuletzt:** Verhandelt wird nur über die Spielhöhe. Wer überboten wird, darf höher gehen. Die Farbe wird erst mit der endgültigen Ansage genannt („Und, wie heißt's?“).
+- **Ansage, zu niedrige Spiele:** Hat vor mir jemand `Dad` gesagt, ist „Sauspiel“ ausgegraut. In der Verhandlung sind alle Spiele ausgegraut, die das stehende Gebot nicht überbieten. „Gibts noch ned!“ gilt weiter für nicht umgesetzte Spielarten.
+- **Doppeln:** Eine Münze am Sitz zeigt, dass dieser Spieler gedoppelt hat.
+- **Bots:** Die Bots sollen sich unterscheiden und leicht zufällig abweichen, damit sie nicht berechenbar sind (Schritt 10).
+- **Gras-Ober-Signal:** wird nicht weiterverfolgt.
 
-**Status / Nachweis (15. November 2026): Abgeschlossen.** `GameBiddingRules` entspricht der festgelegten Rangfolge und den freigegebenen Vertragstypen. Ein Regressionstest prüft die vollständige von Android gerenderte Angebotsdatenmenge auf die erlaubten Typen und Tout-Varianten. Der gezielte neue Test ist bestanden; die fünf einschlägigen Regel-, Session-, Einsatz- und Konfigurationstestklassen bestehen zusammen mit 37 Tests. `mvn -q test` sowie `cd android-app && gradle testDebugUnitTest assembleDebug` sind erfolgreich. Kein Gerätecheck ausgeführt, da keine sichtbare Android-Änderung vorgenommen wurde.
+## Bestand
 
-**Abnahme:** Regelvertrag und Quelle sind festgehalten; Bestandsaufnahme und Vergleich mit Code/Android-Angeboten sind nachvollziehbar; Abweichungen sind ausdrücklich dokumentiert und Paket 1 zugeordnet; einschlägige Tests sind ausgeführt und belegt. Die offenen Regeln sind damit eingefroren, nicht bereits im Android-Ablauf umgesetzt.
+Aus dem bisherigen Plan als abgeschlossen übernommen; Nachweise stehen im Archiv:
 
-### 1. Ansage, Undo, Verdopplung und Wiederherstellung
+- **Regelvertrag eingefroren** (15. November 2026).
+- **Ansage, Undo, Verdopplung, Wiederherstellung** (17. November 2026), abgeschlossen mit vom Nutzer akzeptierten Prüf-Ausnahmen. Auf dem Pixel nicht ausgeführt: Popups für „alle passen“, Countdown für Kontra und Re, Rückschau auf den eigenen gewonnenen letzten Stich.
+- **Bayerisches Kartendesign** (17. November 2026): 32 Karten aus der Vorlage des Nutzers, Rechte in `CARD_ART_ATTRIBUTION.txt` dokumentiert.
+- **Zwei-Phasen-Ansage und Sie** (15. Dezember 2026): im Kern umgesetzt und getestet. Ansage-Maske und Sie-Ablauf sind auf dem Pixel nicht abgenommen. `GameRecord.from` unterstützt eine Sie-Partie ohne Stiche nicht.
 
-- Eine explizite `Zurück`-Aktion für die noch unbestätigte menschliche „Spiele!/Auch!“-Entscheidung ergänzen. Sie setzt nur diese Aktion zurück, bewahrt frühere Ansagen und lässt dieselbe Person weiter am Zug.
-- Einsatzbestandteile als strukturierte Daten speichern: einzelne Klopfer, Stock-Faktor, Kontra/Re und daraus berechneter Gesamtfaktor.
-- Bei „alle passen“ STOCK (Default) und ZAMMWERFEN/neues Geben als wirksame Optionen anbieten. Jeder STOCK erhöht den Stock-Zähler um eine Verdopplung; der Zähler bleibt bis zum nächsten gespielten Spiel bestehen und begrenzt den Stock-Faktor auf ×32 (fünf Verdopplungen). Bei erreichtem Maximum „Max. Stock erreicht!“ anzeigen. ZAMMWERFEN erhöht den Stock-Zähler nicht und startet kein Spiel.
-- Die bestätigte Abrechnung umsetzen: 10/20/50 ct, ganze Laufende, Mindestzahlen 3 Ober bei Rufspiel/Solo, 3 Unter bei Farbwenz und 2 Unter bei Wenz. Tout verdoppelt den Einzelspielpreis einschließlich Laufender und berechnet weder Schneider noch Schwarz.
-- Kontra nur durch Gegenspieler und vor dem Ausspielen der zweiten Karte zulassen; nach zwei Karten erhält der berechtigte menschliche Spieler an seinem Zug zwei Sekunden für Re. Jeweils höchstens ein Ruf.
-- Berechtigte Kontra-/Re-Gelegenheiten als Popup mit 2,0-Sekunden-Zähler in 0,1-Sekunden-Schritten anzeigen. Bei Ablauf automatisch fortsetzen; kein Klick auf „Weiter“ darf den Spielablauf blockieren.
-- Alle Spiel- und No-Game-Optionen sichtbar und anklickbar anzeigen. Nicht implementierte Optionen zeigen ein Popup „Gibts noch ned!“ und ändern weder Spielzustand noch Vertrag; sie werden dadurch nicht als spielbare Ansagen freigegeben.
-- Den Einsatz am Tisch in Cent/Euro und mit eindeutiger Faktoraufschlüsselung anzeigen, zum Beispiel „3 Klopfer · Stock ×4 · Gesamt ×32“. Eine Punkteanzeige gehört erst zu einer späteren Turnier-Version.
-- Zwischenzustände für Mischen, Abheben, erste vier Karten/Klopfen, Bietrunde, Spielwahl und Kartenspiel in den Persistenzvertrag aufnehmen.
+Stand am 19. Dezember 2026:
 
-**Abnahme:** Tests für „Zurück“ nach „Auch!“, „Weiter“ nach „Zurück“, Mehrfach-Klopfen, STOCK-Zähler und Grenze ×32, ZAMMWERFEN ohne Stock-Erhöhung, Popup-Verhalten aller nicht implementierten Optionen, Tarif inklusive Laufende/Tout, Kontra-/Retour-Berechtigung, 2-Sekunden-Zeitfenster mit 0,1-Sekunden-Countdown und automatischer Fortsetzung sowie Prozess-Wiederherstellung; Pixel-Test für Cent/Euro-Einsatz, Kontra-/Re-Popups und Last-Stich-Rückschau auch nach eigenem Stichgewinn. Die gemessene Testabdeckung liegt über 80 % und es gibt keine offenen SonarQube-Kommentare/Findings.
+- `mvn -q test` läuft fehlerfrei durch: 178 Tests, davon 15 übersprungen (14 offene Szenarien und eine offene Frage).
+- `cd android-app && gradle testDebugUnitTest assembleDebug` lief heute vor dem Anlegen der Szenarien fehlerfrei durch; seither wurden nur Testcode und Dokumente geändert. Die am 15. Dezember notierten Übersetzungsfehler in der Android-App treten nicht mehr auf.
+- Heute wurde kein APK installiert und nichts auf dem Pixel geprüft.
+- Der Arbeitsbaum enthält nicht eingecheckte Änderungen an `MainActivity.kt`, `WenzContract.java`, `GameBiddingRules.java`, `GameSession.java` und drei Testklassen. Sie wurden heute nicht angefasst.
+- Der Nutzer meldete am 13. Dezember auf dem Pixel wiederholt „Schafkopf reagiert nicht“. Die Ursache ist nicht untersucht.
 
-**Status / Nachweis (15. November 2026): In Arbeit.** Umgesetzt sind getrennte Einsatzbestandteile mit Stock-Grenze ×32, Tarifkorrekturen für Farbwenz/Tout, No-Game-Auswahl und Platzhalter-Popups, Undo der unbestätigten Ansage, Speicherung der Vor-Session-Phasen, Rollback-kompatible Einsätze, Caller-Zuordnung aus dem aktiven Vertrag, Spieler-Augen/Siegstatus in der Ergebnisanzeige sowie nicht-modale Kontra-/Retour-Aktionen am menschlichen Sitz. Solo-/Wenz-/Geier-/Bettel-Anzeigen benennen den Spieler als „gespielt von“. Core- und Android-Volltests sowie APK-Build waren erfolgreich; der Pixel-Check bestätigte Ergebniszeilen, Klopfen-Restore und Inline-Kontra mit Faktoränderung ×2 auf ×4.
+## Arbeitsregeln
 
-**Ergänzender Nachweis (16. November 2026):** `GameSessionTest` enthält nun einen Regressionstest, der `SOLO_HERZ` als Farbsolo mit Herz-Trump bestätigt (15 Tests bestanden). `InteractiveTrainingGameTest` führt eine vollständige Konsolenrunde bis zur Abrechnung aus und prüft Kontra/Retour mit einem deterministischen Blatt (2 Tests bestanden); `SchafkopfAppTest` prüft die Post-Game-Ausgabe und Fehlerantwort bei fehlender Spieldatei (1 Test bestanden). Der aktuelle vollständige Maven-Lauf, der JaCoCo-Lauf und `cd android-app && gradle testDebugUnitTest assembleDebug` bestehen. Der frische JaCoCo-Bericht weist 4.480/5.555 Zeilen (80,6481 %) und 2.339/3.075 Branches (76,0650 %) aus; die Zeilenschwelle von >80 % ist erreicht. Weitere gezielte Tests bestehen: `PostGameAnalyzerTest` 7/7, `SimpleBotGenomePolicyTest` und `TacticalEngineTest` zusammen 10/10, `ContractValueModelTest` 2/2 sowie `GameBiddingAdvisorTest` 11/11.
-Der Pixel 6a wurde mit der installierten App-Version 0.2 geprüft. Die Resultatansicht zeigte 120 ct pro Gegner sowie −3,60 € und je +1,20 € für Gewinner; im laufenden Spiel waren Faktor und Bestandteile (`1 Klopfer · Stock ×1 · Gesamt ×2`) sichtbar. Ein nicht implementiertes Spiel (Geier) öffnete „Gibts noch ned!“; nach „OK“ blieb die Spielwahl unverändert. Nach einem von Franz gewonnenen Stich zeigte ein Tipp auf die Tischfläche „Letzter Stich · Franz · 10 Augen“ samt Stichkarten. Die No-Game-Dialog-Popups wurden nicht erreicht, weil in den getesteten Zufallsdeals jeweils ein Bot ansagte. Vor dem Gerätetest gesicherte SharedPreferences wurden anschließend bytegenau wiederhergestellt und der ursprüngliche Endstand samt Kontoständen erneut verifiziert.
+1. Vor dem ersten Edit den Git-Status ansehen. Bestehende Änderungen und ungetrackte Dateien nie verwerfen.
+2. Regelentscheidung, Strategieempfehlung und tatsächlichen Spielausgang getrennt dokumentieren. Eine verlorene Partie beweist keine falsche Entscheidung.
+3. Feste Regeln sind deterministisch und getrennt von der Strategie. Bots wählen nur legale Aktionen.
+4. Faustregeln sind benannte, einzeln testbare Vorschläge mit Verweis auf den Katalog. Tests prüfen die tatsächlich gespielte Karte, nicht Zwischenwerte.
+5. Kein Schafkopf-Wissen erfinden. Konventionen stammen aus `doc/wissen/` oder aus einer Bestätigung des Nutzers; bei Unklarheit nachfragen.
+6. Bots nutzen nur Informationen, die ihr Sitz zu diesem Zeitpunkt haben kann.
+7. Nach jedem Arbeitspaket diesen Plan mit Status, Nachweisen, Grenzen und offenen Punkten fortschreiben. Nichts als abgeschlossen melden, nur weil Code geschrieben wurde.
+8. Zeilenabdeckung über 80 % nach dem JaCoCo-Bericht. Ein serverseitiger SonarQube-Gate existiert nicht (Entscheidung des Nutzers vom 17. November 2026); die Diagnosen in der IDE müssen sauber sein.
+9. Änderungen an Kartenlesbarkeit, Ansage, Geben, Animationen und Abrechnung werden auf dem angeschlossenen Pixel geprüft. Ein Emulator steht nicht zur Verfügung. Gespeicherte Spielstände auf dem Gerät bleiben erhalten.
+10. Jede Rückmeldung des Nutzers zu einer Spielsituation wird ein Szenario unter `doc/szenarien/`. Ein Szenario wird nie abgeschwächt, damit ein Test besteht; die erwartete Karte ändert nur der Nutzer.
 
-**Ergänzende Evidenz (17. November 2026):** Die zuvor für nicht vorhanden gehaltene Partie wurde in der gespeicherten `GameSession` auf dem Pixel wiedergefunden (`gameId=1794934013449`, `stage=FINISHED`). Vertrag: Hans, Eichel-Solo; Ergebnis: Hans 3 Augen, Sepp 4, Franz 48, Du 65. Hans’ Anfangshand war Eichel-Ober, Schellen-Ober, Eichel-Zehn, Eichel-Acht, Gras-König, Gras-Sieben, Schellen-Acht, Herz-Sieben. Der vollständige Verlauf mit allen 32 Karten wurde per `GameRecord.from(GameSession.restore(...).finishedGame())` rekonstruiert. Die Entscheidungsspur selbst war nicht gespeichert.
+## Agent-Workflow
 
-**Nachrechnung der Ansage (keine historische Trace-Aufzeichnung):** Das in der APK enthaltene und mit `config/policy-genome.properties` bytegleich verifizierte Genom `role-composite-generation-5-2` empfiehlt bei erneuter Auswertung des gespeicherten Blatts Eichel-Solo mit Score 12,8621 bei Schwelle 10,8856. Weitere Farbsolo-Scores: Gras 12,7657, Schellen 10,8877, Herz 10,8282. Für Eichel wurden `trumpCount=4`, `topTrumps=2`, `trumpControl=2,2857`, `trumpPoints=16/11`, `sideSuitWinners=0`, `singletonSideSuits=2` und `longSideSuitsWithoutAce=0` berechnet. Das spricht dafür, dass positive Trumpfmerkmale überwiegen und kurze/schwache Beikarten nicht abgewertet werden; das unkalibrierte `ContractValueModel.empty()` liefert hier `expectedValueCents=0`. Das ist eine reproduzierte aktuelle Wertung, nicht die beim historischen Zug gespeicherte Begründung.
+- `/plan-task` grenzt eine Anfrage auf ein Arbeitspaket ein und klärt offene Punkte.
+- `/plan-review` prüft ein Arbeitspaket lesend vor der Umsetzung.
+- `/plan-execute` setzt genau ein Arbeitspaket um, führt die Tests aus und trägt die Nachweise hier ein.
+- `/plan-execution-review` prüft ein umgesetztes Paket, ohne zu ändern.
+- Keine automatischen Commits, Branches, Worktrees, PRs oder Tickets.
 
-**Offene Abnahme-Gates (17. November 2026):** `mvn -q test` und `cd android-app && gradle testDebugUnitTest assembleDebug` bestehen; frische Coverage: 80,7030 % Zeilen, 76,1889 % Branches. Die Pixel-No-Game-Popups sowie Countdown/Re und die eigene Last-Stich-Rückschau sind weiterhin nicht am Gerät abgenommen. Beim letzten Gerätetest blieb der Bildschirm nach dem Sperrbildschirm schwarz; die Session wurde nicht verändert. Ein serverseitiger SonarQube-Lauf ist mangels Scanner und Projektbindung nicht ausführbar. Arbeitspaket 1 bleibt deshalb trotz implementierter Funktionen offen.
+## Arbeitspakete
 
-**Abschlussentscheidung (17. November 2026): Abgeschlossen mit ausdrücklich akzeptierten Prüf-Ausnahmen.** Der Nutzer hat bestätigt, dass es keinen serverseitigen SonarQube-Gate gibt, und die Pixel-Prüfung der No-Game- sowie Kontra/Re-Popups ausdrücklich vertagt. `mvn -q test`, `cd android-app && gradle testDebugUnitTest assembleDebug` und `git diff --check` bestehen; Coverage liegt bei 80,7030 % Zeilen. Die aktuelle APK ist auf dem Pixel installiert. Die vertagten Pixel-Verhaltensprüfungen sowie die Prüfung des eigenen gewonnenen letzten Stichs sind **nicht bestanden, sondern nicht ausgeführt**. Dies ist eine vom Nutzer freigegebene Abweichung vom ursprünglichen Gate; Arbeitspaket 1 wird auf dieser Grundlage geschlossen. Ein Server-Sonar-Ergebnis wird nicht behauptet.
+Die Schritte sind in der Reihenfolge der Bearbeitung nummeriert. Schritt 6 (Ansage-Maske) hängt von keinem anderen ab und kann vorgezogen werden.
 
-Aktualisierung der offenen Gates (16. November 2026): Die aktuelle Workspace-Abfrage meldet keine Diagnosen in `src/main/java`, `src/test/java` oder den Android-Quell- und Testordnern; die neu analysierten SonarQube-for-IDE-Dateien sind ebenfalls ohne Findings. Behebbare Befunde wurden unter anderem in `SchafkopfApp`, `DebateEngine`, `PostGameAnalyzer`, `SimpleBot` und `ContractValueModel` behoben; CLI-`System.out` bleibt erhalten und ist nur an den Konsolengrenzen für S106 markiert. Nicht handlungsrelevante Stilhinweise wurden gezielt unterdrückt. Ein serverseitiger SonarQube-Gate-Lauf wurde nicht ausgeführt, da `sonar-scanner` und eine Projektbindung fehlen. Einsatz-/Euroanzeige, ein unavailable-game-Popup und die Last-Stich-Rückschau wurden am Pixel bestätigt; die No-Game-Popups bleiben ungeprüft. Die ursprünglichen SharedPreferences wurden bytegenau wiederhergestellt. Paket 1 bleibt in Arbeit.
+**Prototyp** heißt: Die Schritte 1 bis 5 sind abgenommen. Die Bots folgen dann erkennbar den Faustregeln, zählen mit und sagen nur vertretbare Spiele an.
 
-**Aktualisierung (17. November 2026):** Die Bedienregel ist präzisiert: ein berechtigter menschlicher Gegenspieler erhält vor der ersten Karte und erneut vor dem Ausspielen der zweiten Karte je ein 2-Sekunden-Kontra-Fenster; nach zwei gespielten Karten erhält der berechtigte menschliche Spieler an seinem Zug ein 2-Sekunden-Re-Fenster. Beide Countdowns laufen in Zehntelsekunden und setzen bei Ablauf automatisch fort. Die Session öffnet das zweite Kontra-Fenster nun auch, wenn nach der ersten Karte direkt der menschliche Zug folgt; die UI startet gleichartige Fenster anhand der Kartenzahl separat. Ein Tipp auf den Tisch zeigt den letzten Stich unabhängig davon, ob „Du“ ihn gewonnen hast. `GameSessionTest` (16 Tests), vollständiges `mvn -q test` und `cd android-app && gradle testDebugUnitTest assembleDebug` bestehen. Der aktuelle JaCoCo-Bericht weist 4.500/5.576 Zeilen (80,7030 %) und 2.355/3.091 Branches (76,1889 %) aus. Der finale Debug-APK wurde auf dem Pixel 6a installiert; App-Start und Tischdarstellung wurden gesehen. Beim späteren Neustart war die Partie jedoch bereits beendet; Ursache nicht sicher zugeordnet, daher sind Countdown, Re und eigener letzter Stich am Gerät noch nicht abgenommen. Die vorherigen SharedPreferences wurden bytegenau wiederhergestellt und nach der Installation erneut bestätigt (SHA-256 `17bf7bc6d790326c1dce1de4d0228c0886ae008f0285dddc306cde73052f0c2d`). Ein serverseitiger SonarQube-Gate-Lauf fehlt; Paket 1 bleibt offen.
+### 1. Szenarienkatalog
 
-**Diagnostik-Hinweis (17. November 2026):** Der Workspace-Diagnoseanbieter zeigt weiterhin drei Meldungen in `MainActivity.kt`, darunter eine Referenz auf die bereits entfernte lokale Variable `seatCalls` und zwei Nullable-/Typ-Meldungen. Der finale Gradle-Compile/Test-Build läuft erfolgreich ohne Kotlin-Compilerfehler; daher sind diese Editor-Diagnosen nicht als bestätigte Buildfehler gewertet. Sie sollten nach Aktualisierung des Language-Servers erneut geprüft werden.
+- Szenarien liegen als Textdateien unter `doc/szenarien/`: [kartenspiel.txt](../szenarien/kartenspiel.txt), [ansage.txt](../szenarien/ansage.txt), [klopfen.txt](../szenarien/klopfen.txt). Der Nutzer kann sie selbst lesen, ändern und ergänzen; das Format steht am Kopf von `kartenspiel.txt`.
+- Der Prüflauf `SzenarienTest` läuft mit `mvn -q test`. Er lässt den Bot der App jede Kartenlage auf 24 verschiedenen Verteilungen der fremden Karten spielen und schreibt `target/szenarien-bericht.txt` mit der gespielten Karte und der Begründung des Bots.
+- Jedes Szenario trägt einen Stand: `gruen` (besteht; ein Rückfall lässt den Test fehlschlagen), `offen` (besteht noch nicht, wird übersprungen) oder `frage` (erwartete Karte nicht entschieden).
+- Ausbau: weitere Lagen aus dem Buch von Wiesegger (siehe [nutzerwissen.md](../wissen/nutzerwissen.md)), aus den ausgeführten Kapiteln der Dillig-Leseprobe und aus den übrigen Faustregeln mit Marke S oder K. Lagen, die den Wissensstand prüfen, kommen mit Schritt 4.
+- Grenze: Die Ansage-Szenarien prüfen die Meldung der ersten Runde. Die Verhandlung der zweiten Runde ist noch nicht abgedeckt.
 
-**Bietablauf-Follow-up (15. Dezember 2026):** Die Biet-Session ist nun als zwei Phasen modelliert. Bots geben beim Start nur `Dad`/`Auch`/`Weiter` aus; `currentBid` bleibt bis zur konkreten Contract-Runde leer. Nach Abschluss der Intent-Runde wählen die Interessenten in Sitzfolge Verträge; alle späteren Optionen und Bot-Empfehlungen müssen mit `GameBiddingRules` strikt höher als das stehende Spiel sein, andernfalls wird `weg!` protokolliert. Die Gesprächsblase zeigt die Calls und später die konkreten Vertragsnamen. `GameSessionTest` deckt die Dad→Auch→Farbwenz→höherer-Wenz-Folge, Vertragssichtbarkeit, Restore und Vorhand-Reihenfolge ab; vollständiger Maven-Core-Testlauf besteht.
+**Abnahme:** Der Nutzer hat die Szenarien durchgesehen und jede erwartete Karte bestätigt oder korrigiert. Es gibt keine Szenarien mit Stand `frage` mehr.
 
-Die kompakte Hauptmaske wurde an die Referenz angepasst: Vorhand-Reihenfolge/Stehgebot, direkte Wenz-Ansage, Suit-Untermenüs nur für Solo/Farbwenz/Sauspiel und `Tout` als Zusatzoption. Änderungen in `MainActivity.kt`, `ReviewUi.kt`, `PostGameAnalyzer.java`-APIs und weiteren AP5-Bereichen liegen teilweise bereits gemeinsam im Arbeitsbaum. Beim Android-Neucompile bleiben derzeit Fehler aus bestehenden `MainActivity`/`ReviewUi`-Verweisen auf nicht vorhandene `PostGameAnalyzer`-APIs (`reviewAll`, Lernvorschläge, Gegenfaktik) sowie `Deck`-Konstruktoraufrufe; die neue BiddingPanel-Section selbst wird nicht als Fehler gemeldet. Diese AP5-/Build-Inkonsistenz wurde nicht durch Erweiterung des Strategieanalyse-Umfangs kaschiert. Die aktuelle Maskenänderung ist daher source-seitig umgesetzt und Core-getestet, aber noch nicht als APK gebaut oder auf dem Pixel abgenommen.
+**Status (19. Dezember 2026): begonnen.** 36 Szenarien sind angelegt, der Prüflauf läuft. Die Durchsicht durch den Nutzer steht aus. Ergebnis mit dem heutigen Bot und dem Genom `role-composite-generation-5-2`:
 
-**Sie-Follow-up (15. Dezember 2026):** `SieContract`, `GameBiddingRules`, `GameSession`, `SchafkopfGame` und `Tariff` unterstützen die automatische Ansage für Mensch und Bots, den höchsten Rang, den Abschluss ohne Karten und Stiche, die vereinbarte Abrechnung sowie das Wiederherstellen der abgeschlossenen Partie. Regressionen prüfen die exakte Hand, das Überbieten eines Solo Tout, 5,20 € und Einsatzfaktoren, Null-Stich-Abschluss und Restore; `mvn -q clean test` und der anschließende fokussierte Lauf bestanden mit JUnit-Fork. Die Android-Oberfläche wurde so ergänzt, dass Schlussansagen vor Ergebnis und Abrechnung gezeigt werden und Sie keine acht Stiche voraussetzt. Nach dem aktuellen AP5-/Deck-Reparaturpaket bestehen Android-Tests und `assembleDebug`; die aktuelle APK wurde am 15. Dezember 2026 auf das verbundene Pixel 6a aktualisiert und gestartet. Die Sichtprüfung wartet auf das Entsperren des Geräts. `GameRecord.from` unterstützt Sie ohne gespielte Stiche derzeit nicht; Nachkarteln/Teilen einer Sie-Partie bleibt offen. Die vorhandenen AP5-Änderungen wurden nicht zurückgesetzt oder stillschweigend ersetzt.
+| Bereich | Szenarien | besteht | besteht nicht | Frage |
+| --- | --- | --- | --- | --- |
+| Kartenspiel | 22 | 13 | 9 | 0 |
+| Ansage | 8 | 3 | 5 | 0 |
+| Klopfen | 6 | 5 | 1 | 0 |
+| Summe | 36 | 21 | 15 | 0 |
 
-### 2. Bayerisches Kartendesign
+Die 15 nicht bestandenen Szenarien nach Ursache:
 
-- Vor der Umsetzung entscheiden: echte Bildassets aus einem freigegebenen Kartensatz oder eigens illustrierte Karten nach der Referenz.
-- Für originalgetreue Bildassets einen vollständigen, rechtmäßig nutzbaren Satz mit 32 Vorderseiten und passender Rückseite beschaffen. Geeignet sind gerade, scharfe, reflexionsfreie Einzelbilder oder Scans mit sichtbarem Kartenrand und einheitlichem Maßstab.
-- Der vorhandene Screenshot mit acht Karten reicht zur Bewertung von Farben, Indizes und Stil, aber nicht zur originalgetreuen Erstellung der übrigen Karten. Kartengrafiken aus dem Internet nur verwenden, wenn Nutzungsrecht/Lizenz geklärt sind.
-- Kartenindizes, bayerische Farben, Ober/Unter/König und Zahlenkarten als zusammengehöriges Set prüfen; Lesbarkeit auch in der gefächerten Hand und bei ausgegrauten Karten sichern.
-- Physisches Scannen per Kamera getrennt spezifizieren: Aufnahmeführung, Kartenerkennung, Korrektur vor Spielstart und Tests. Es ist nicht Teil dieses UI-Kartenassets-Arbeitspakets.
+- **Genom überstimmt die richtige Faustregel (3):** Der Wenz-Spieler zieht nicht den Unter, sondern spielt die Schellen-Sieben. Der Farbwenz-Spieler spielt die Gras-Sieben statt des Eichel-Unters. Der Solo-Gegner sticht den sicheren Stich des Partners mit der Herz-Neun, statt zu schmieren.
+- **Faustregel fehlt oder ist falsch (6):** Gegen einen Wenz wird keine Sau angespielt. Der Wenz-Spieler zieht weiter Unter, obwohl kein Gegner mehr einen hat, statt Zehn und König aufzulösen. Von ranggleichen Karten wird die Acht statt der Sieben zugegeben. Der Solist sticht mit der Trumpf-Sieben statt mit einem Unter ein. Ein Sauspiel-Gegner ohne Suchkarte eröffnet im ersten Stich mit dem Herz-Ober, weil eine vorhandene Regel „Trumpfübermacht“ greift. Im Dillig-Szenario spielt er ebenfalls den Herz-Ober statt Gras-7.
+- **Ansage (5):** In allen fünf sagt mindestens ein Bot-Typ ein Farbsolo an, das keines ist, darunter Hans' Blatt vom 17. November und ein Blatt mit drei Untern ohne Ober.
+- **Klopfen (1):** Mit drei Fehl-Sauen wird nicht geklopft.
 
-**Abnahme:** vollständiger Satz ohne Platzhalter, visuell auf dem Pixel geprüft, alle 32 Karten eindeutig erkennbar, korrekte Zuordnung zu den Engine-Karten und dokumentierte Asset-Rechte.
+### 2. Faustregeln entscheiden die Karte
 
-**Status / Nachweis (17. November 2026):** Abgeschlossen. Die Nutzer-Vorlage `37a8edbe-2bd1-4ad9-bc6f-50a69a487bc0.webp` enthält die vier Reihen Gras, Eichel, Schellen und Herz sowie die acht Ränge Sau, König, Ober, Unter, Zehn, Neun, Acht und Sieben. Daraus wurden 32 einzelne PNG-Ressourcen in `android-app/app/src/main/res/drawable-nodpi/` erstellt; eine explizite Ressourcen-Zuordnung verbindet sie mit `Suit` und `Rank`. Die Kartenanzeigen in Hand, Stich, Klopfen-Dialog und Nachkarteln behalten die Bildproportionen. Die Urheberschaft des Nutzers ist in `CARD_ART_ATTRIBUTION.txt` dokumentiert; die Commons-Attribution für den gezeichneten Kartenrücken bleibt bestehen. Die vier gemeinfreien Wikimedia-SVGs von Infanf wurden als transparente PNGs gerendert und ersetzen jetzt die Suit-Indizes in beiden Ecken sowie die inneren Pips der Zahlenkarten 7–10. Oben links werden Rangwerte A/K/O/U/10/9/8/7 direkt neben dem jeweiligen Farbsymbol als transparentes PNG gezeigt, nicht als Textkürzel. Figuren und sonstige illustrative Dekorationen aus der Nutzer-Vorlage bleiben erhalten. Alle vier Symbole und ihre territorialen Public-Domain-Hinweise sind in `CARD_ART_ATTRIBUTION.txt` dokumentiert. Der Kontaktbogen aller 32 Crops wurde visuell geprüft. `cd android-app && gradle testDebugUnitTest assembleDebug` besteht. Der finale APK wurde auf dem Pixel 6a installiert; Rang und Farbsymbole wurden in Anzeigegröße an K/Eichel, U/Schellen, A/Herz und 10/Eichel geprüft. Das Originalbild liegt außerhalb des Repositories; im App-Paket liegen die zugeschnittenen PNGs.
+- Die gespielte Karte ist der Vorschlag der Faustregeln. Die Neubewertung mit Genomgewichten in `SimpleBot.rankLegalMoves` entscheidet nicht mehr über die Karte.
+- Die fehlenden und falschen Regeln aus den nicht bestandenen Kartenspiel-Szenarien werden ergänzt oder berichtigt.
+- Jede Regel ist ein benannter Eintrag mit Kennung, Spielart, Rolle, Bedingung, Vorschlag, Rang und Begründungstext. Die Rangfolge konkurrierender Regeln steht lesbar an einer Stelle. Welche Regeln gelten und in welchem Rang, ist als Daten abgelegt, damit eine Regel hinzugefügt, abgeschaltet oder nur einem Bot gegeben werden kann, ohne den Ablauf umzubauen (Vorgabe des Nutzers vom 26. November und 19. Dezember 2026).
+- Regeln mit Marke T oder ? aus [faustregeln.md](../wissen/faustregeln.md) werden nicht umgesetzt, solange der Nutzer sie nicht beschreibt.
+- Vorhandene Tests, die den Einfluss des Genoms auf die Kartenwahl absichern, werden angepasst oder entfernt.
+- Die Ansage bleibt in diesem Schritt unverändert; sie nutzt bis Schritt 5 weiter die Genomschwellen. Folge: Die drei Gegner-Policies ihrer Simulation unterscheiden sich nur über Genomgewichte und spielen danach gleich.
 
-**Handreihenfolge (17. November 2026):** Solange der Bietvertrag noch offen ist (`BIDDING`), gilt stets die Grundordnung Sauspiel: Ober, Unter, Herztrümpfe, danach Eichel > Gras > Schellen. Ein vorläufiges Höchstgebot ändert diese Ordnung nicht. Erst nach Vertragsabschluss (`TRICK_PLAY`) sortiert `HandDisplayOrder` nach der Trumpfstärke des angesagten Spiels und danach nach Eichel > Gras > Herz > Schellen; damit stehen etwa im Herz-Wenz die Unter, dann Herz und anschließend die Beikartenfarben. Rangzeichen werden von einem Farbsymbol direkt begleitet, nicht von einem Farb-Kürzel. Regressionen für die Beispielhand, vorläufiges Wenzgebot, Wenz-Beikarten und Schellen-Farbwenz bestehen; der vollständige Android-Test- und APK-Build besteht. Die APK ist auf dem Pixel installiert. Gespeicherte aktuelle Hand in der offenen Bietphase: `SCHELLEN:UNTER`, kein Eichel-Unter. Der Pixel-Bildschirm blieb beim letzten Wake-Versuch schwarz; die gespeicherte Partie blieb in `BIDDING` unverändert.
+**Voraussetzung:** Durchsicht der Kartenspiel-Szenarien durch den Nutzer.
 
-### 3. Strategie: Regeln zuerst, Lernen danach
+**Abnahme:** Alle Kartenspiel-Szenarien mit entschiedener Erwartung sind `gruen`. Die Begründung jedes Bot-Zugs nennt die Kennung der Regel. Core- und Android-Tests sowie der APK-Build laufen durch. Der Nutzer spielt einige Partien auf dem Pixel und meldet, ob die Bots die Grundlinien erkennbar einhalten; jede Beanstandung wird ein Szenario.
 
-- Eine Strategiematrix nach Spielart, Rolle, Sitzposition und Phase erstellen: Klopfen, Spielansage, Ausspiel, Zugeben, Schmieren/Stechen und Endspiel.
-- Die Fachregeln aus den vom Nutzer genannten Strategiequellen und Beispielen in gezielte Tests überführen. Konventionen sind spielart- und situationsabhängig, keine universellen Verbote.
-- Kartenrang explizit modellieren: Ober und Unter getrennt zählen und bewerten; Trumpfhöhe, Trumpflänge, Trumpffarbe, Beikarten, Augen, Einzellkarten und mögliche Verlierer getrennt erfassen.
-- Die festen Grundlinien pro Rolle testen: zum Beispiel hoher Trumpf des Soloisten zum Ziehen gegnerischer Trümpfe, Fehlfarben-Eröffnung der Verteidigung, wenn legal und sinnvoll; im Sauspiel andere Such-, Partner- und Signalsituationen.
-- Für Ansagen nicht nur einen gewichteten Handscore verwenden. Alle zulässigen unbekannten Verteilungen aus den verbleibenden Karten bilden, Sichtinformationen berücksichtigen und Kandidaten gegen mehrere nachvollziehbare Gegner-Policies ausspielen.
-- Gewinnwahrscheinlichkeit und erwartete Auszahlung einschließlich Einsatz, Schneider/Schwarz und Laufenden ausweisen. Die Wahrscheinlichkeits-PDF liefert Verteilungswissen (unter anderem den Erwartungswert von 3,5 Trümpfen bei acht Karten), aber allein keine Gewinnchance für ein konkretes Solo.
-- Dasselbe belief-/rolloutbasierte Verfahren nach jeder Karte aktualisieren: gespielte Karten, Bedienpflicht, bekannte Fehlfarben, Sitzposition und Ansagen begrenzen mögliche Gegnerhände.
-- Genetische Optimierung erst danach einsetzen, um klar definierte, bereits getestete Merkmale zu optimieren. Sie darf weder die Grundregeln noch die vereinbarten Konventionen umgehen.
+**Status:** offen.
 
-**Pflichtszenarien:** Hans’ gespeichertes Gras-Solo vom 15. November; ein Farbsolo ohne Ober; ein Blatt mit vielen niedrigen gegenüber wenigen hohen Trümpfen; das vom Nutzer beschriebene Gras-Ober-Signal im Sauspiel; Verteidiger-Ausspiel; Sauspiel-Suche/Partnerverhalten; Klopfen nach vier Karten. Für jedes Szenario erwartete Aktion und fachliche Begründung vorab festhalten.
+### 3. Regelkorrekturen
 
-**Abnahme:** Tests sichern Merkmale und finale Aktionswahl ab (nicht nur Zwischenwerte); ein Bot kann seine Ansage und Karte mit den entscheidenden Merkmalen erklären; kein einzelnes Gesamt-Fitnessmaß kann eine klar schlechte Rolle verdecken.
+- **Schneider (entschieden):** Die Gegenspieler sind mit 30 Augen schneiderfrei. Der Code wertet 90:30 derzeit als Schneider (`SchafkopfGame`, `defenderPoints <= 30`). Korrektur mit Tests für 90:30, 91:29, 30:90 und 31:89.
+- **Rufer und Ruffarbe (entschieden am 19. Dezember 2026):** „Spieler sucht nicht“ ist eine Faustregel (N2), kein Verbot. `RuleEngine` verbietet dem Rufer heute, die Ruffarbe anzuspielen, solange die Sau nicht gefallen ist und er weniger als drei Karten der Farbe hält. Das Verbot wird entfernt; der Mensch darf die Ruffarbe dann anspielen. Der Bot hat dafür bisher keine eigene Regel und verlässt sich auf das Verbot. Deshalb wird es erst entfernt, wenn N2 in Schritt 2 als Faustregel im Bot steht; das Szenario `sauspiel-spieler-sucht-nicht` sichert das ab.
+- **Farbwenz-Tout im Nachspielen:** `GameRecord.ContractSpec.bind` baut einen Farbwenz immer ohne Tout. Beim Lesen des Codes festgestellt, nicht durch einen Test belegt.
 
-### 4. Trainings- und Freigabeprozess
+**Abnahme:** Tests für die genannten Fälle; Core- und Android-Tests laufen durch.
 
-- Trainings-, Entwicklungs- und Holdout-Deals strikt trennen; für direkte Policyvergleiche dieselben Deals, Sitze und Startspieler verwenden.
-- Gegen mehrere Gegnerstile und nach Spielart/Rolle auswerten. Gesamtmittel, Gewinnrate, erwartete Auszahlung, Verlust-Tail und Unsicherheit separat darstellen.
-- Für seltene Spielarten Mindeststichproben festlegen; kleine Rollensplits ausdrücklich als unsicher markieren.
-- Keine Verbesserung allein mit „mehr Spiele“ behaupten. Zuerst prüfen, ob der betreffende Fehler durch vorhandene Tests/Szenarien verhindert wird; danach erst die Statistik vergrößern.
-- Nachkarteln um Ansagebewertung und Entscheidungsspur erweitern. Mehr Stichproben verwenden und Unsicherheit der Schätzung anzeigen, statt 40 Samples als belastbares Urteil auszugeben.
-- Kandidaten nur nach vereinbarten Freigabekriterien übernehmen; Modell-ID, Seeds, Gegnerpool und Ergebnisse dokumentieren.
+**Status:** offen.
 
-**Abnahme:** reproduzierbarer Bericht pro Spielart/Rolle, Szenariotests grün, unabhängiger gepaarter Holdout bestanden und keine automatische Aktivierung ohne Review.
+### 4. Buchführung je Sitz
 
-**Lernphase-Zwischenstand (16. November 2026):** `Nachkarteln` analysiert jetzt alle vier Sitze mit jeweils 60 informationsgerechten Kartenverteilungen pro Entscheidung. Nur als `FEHLER` bewertete Züge werden als lokale `LearningProposal`s gesammelt; eine versionierte `SharedPreferences`-Journaldatei hält maximal 20 Partien mit den betroffenen Sitz-/Zugdaten und der ursprünglichen Partie. Aus jeder nicht erzwungenen Entscheidung lässt sich eine Alternative mit der tatsächlichen Austeilung bis zum Ende ausspielen. Diese Linie ist ausdrücklich eine Rückschau mit vollständigem Wissen; die Fehlerbewertung selbst basiert weiterhin auf dem damaligen Informationsstand. Es gibt keine automatische Änderung an Genom oder Bot. `PostGameAnalyzerTest` besteht mit 7 Tests; der vollständige Maven-Lauf, Android-Unit-Tests und APK-Build bestehen. Frische JaCoCo-Abdeckung: 80,6481 % Zeilen, 76,0650 % Branches. Pixel 6a, App-Version 0.2: vier Sitz-Tabs, die 60-Verteilungen-Anzeige, zwei Vorschläge im Lernjournal und ein vollständiger Gegenfaktik-Abzweig wurden geprüft. Die ursprüngliche Eichel-Solo-Partie und Punktestände wurden wiederhergestellt; der Lernjournal-Eintrag blieb erhalten. Noch offen sind die Auswertung von Ansagen/Bietentscheidungen und aussagekräftige Szenario-/Policyvorschläge über einzelne Kartenalternativen hinaus. Die Rollout-Fortsetzungen verwenden weiterhin die vorhandene Bot-Policy und deuten Signale nicht vollständig.
+- Ein Wissensmodell je Beobachter: für jede der 32 Karten „gespielt“, „eigene Hand“, „sicher bei Sitz X“ oder die Menge der Sitze, die sie noch halten können.
+- Harte Schlüsse: nicht bedient heißt frei (I1); der Rufer hat die Ruf-Sau nicht, aber eine Karte der Ruffarbe (I2); Schluss aus dem Anspiel der Ruffarbe (I6); Abzählen, wenn einem Sitz nur noch so viele mögliche Karten bleiben, wie er halten muss.
+- Augenstand je Spieler und Partei, auch bei noch unbekanntem Partner; noch ausstehende Augen; fehlende Augen bis 61 und bis schneiderfrei.
+- Eine einzige Quelle für Bot, Verteilungsziehung und Nachkarteln. Heute führen `GameMemory` und `BeliefSampler` die freien Farben getrennt.
 
-**Nächste Lernidee, noch nicht umgesetzt:** Während des Offline-Spiels jeden Spielschritt und freiwillige Nutzerfragen/-kommentare mit dem damals sichtbaren Entscheidungskontext protokollieren. Nach etwa fünf Partien soll der Nutzer die Aufzeichnungen zur gemeinsamen Analyse exportieren können. Vorschläge bleiben manuell prüfbar; Kommentare verändern weder automatisch Bot-Regeln noch Genom.
+**Abnahme:** Szenariotests, die nach einer vorgegebenen Kartenfolge den genauen Wissensstand prüfen, darunter eine Lage vor dem letzten Stich, in der alle Hände feststehen, und die Lagen N13 bis N16 aus [nutzerwissen.md](../wissen/nutzerwissen.md). Über viele zufällige Partien schließt das Modell nie eine tatsächlich gehaltene Karte aus.
 
-### 5. Spielanalyse und Spielstärke verbessern
+**Status:** offen.
 
-**Anlass (17. November 2026):** Der Nutzer berichtet von einem Hans angesagten Eichel-Solo mit nur 3 Augen und deutlichem Verlust. Die konkrete Bot-Entscheidung soll anhand des damaligen Blatts und der Gründe für die Solo-Wahl erklärt und die Ansagestärke verbessert werden.
+### 5. Blatteinstufung: Klopfen und Spielansage
 
-- Beim Spielabschluss die vollständige Partie lokal und begrenzt dauerhaft speichern, statt nur Punkte und Spielzähler zu behalten. Die Speicherung muss einen App-Neustart überstehen und eine spätere Analyse/Export erlauben.
-- Für jede Ansageentscheidung aller Sitze protokollieren: Sitz, das zu diesem Zeitpunkt bekannte eigene Blatt, Bietstand, verfügbare Ansagen einschließlich `Weiter`/Passen, Kandidatenbewertungen, verwendete Merkmale, geschätzte Gewinnwahrscheinlichkeit und Auszahlung, Unsicherheit, gewählte Aktion sowie Policy-/Genom-Version, Seed und Simulationsumfang. Der Text soll ausdrücklich beantworten: „Warum dieses Spiel statt Weiter?“
-- Für jeden Kartenzug aller Sitze protokollieren: eigenes Blatt, Vertrag, Stich-/Tischstand, legale Alternativen, gewählte Karte und die tatsächlich verwendeten taktischen Merkmale/Regelgründe. Der Text soll ausdrücklich beantworten: „Warum diese Karte statt der anderen legalen Karten?“
-- Ein vollständiges, menschenlesbares Protokoll im Stil `Stand: G-O, E-U, ... / Überlegung: ... / Wahl: ... / Grund: ...` nach jeder Partie als lokale `.txt`-Datei exportierbar machen (Android-Teilen-Dialog, offline, ohne Netzwerk). Partie und Entscheidungsspur müssen einen App-Neustart überstehen; lokale Aufbewahrung begrenzen und Löschmöglichkeit vorsehen.
-- Tatsächliche Entscheidungsgrundlage und nachträgliche Erklärung getrennt kennzeichnen. Für Bot-Züge die bei der Entscheidung vorhandenen Scores, Merkmale, Schwellen und Regel-/Policy-Begründungen aufzeichnen; keine Gründe nachträglich erfinden. Bei menschlichen Zügen oder fremden Spielern ist das Motiv unbekannt, sofern kein Kommentar dazu eingegeben wurde. Beobachtete Aktion, mögliche Erklärung und Nutzerkommentar müssen unterscheidbar bleiben.
-- Kandidaten-Trace-Keys müssen Vertrag und Trumpffarbe einschließen, nicht nur `GameType`: aktuell überschreiben vier Solo-Varianten ihre `actionScores`/`featuresByAction`-Einträge gegenseitig unter `FARBSOLO` und vier Farbwenz-Varianten unter `FARBWENZ`.
-- Eine Auswertung muss Kandidaten mit Passen und anderen erlaubten Verträgen auf demselben Deal vergleichen. Sie darf 3 gewonnene Augen nicht rückwirkend als Beweis für eine falsche Entscheidung behandeln; erwartete Stärke und tatsächlich erzieltes Ergebnis getrennt ausweisen.
-- Für jede Ansageoption die gegnerische Stich- und Augenverteilung schätzen: erwartete Stiche/Augen der Solo-Gegenpartei, Streuung/Quantile und Wahrscheinlichkeit, dass sie mindestens 61 Augen erreicht. Bei Teamspielen dieselben Werte pro Partei ausweisen. Die Stichproben müssen mit Hand, Bietstand und sonstigen Informationen zum Entscheidungszeitpunkt vereinbar sein; spätere offene Karten sind nur für eine separat markierte Rückschau zulässig.
-- Die Blattbewertung für Sauspiel, Solo, Wenz und Farbwenz nach Rang, Trumpfstruktur, Sitz/Spielphase, Gegnerverteilungen und erwarteter Tarifauszahlung testen. Ein miserables Blatt darf nicht wegen eines einzigen übergewichteten Merkmals als Solo empfohlen werden.
-- Keine automatische Genom- oder Regeländerung aus einer Einzelpartie. Erst szenariobasierte Tests und rollen-/vertragsbezogene Holdouts, dann manuelle Freigabe.
+- Leitfrage des Nutzers: nicht „wie viele Augen mache ich“, sondern „wie viele Stiche und Augen kann der Gegner machen“.
+- Jeden zulässigen Vertrag auf vielen passenden Verteilungen mit den Faustregel-Bots ausspielen. Ergebnis je Vertrag: Gewinnwahrscheinlichkeit, erwartete Auszahlung nach Projekttarif einschließlich Klopfern und Stock, erwartete und höchste Augen und Stiche der Gegner, bester und schlechtester Fall.
+- Sitzposition und bereits gefallene Ansagen gehen ein.
+- Die Mindestblätter aus [blattbewertung.md](../wissen/blattbewertung.md) und die Aussagen des Nutzers in [nutzerwissen.md](../wissen/nutzerwissen.md) sind Szenarien und Plausibilitätsgrenzen, zum Beispiel kein Solo ohne Ober.
+- Klopfen nach den Tabellen für vier Karten.
+- Die Ansage-Szenarien werden um die Verhandlung der zweiten Runde erweitert.
+- Die Genomschwellen in der Ansage entfallen.
 
-**Abnahme:** Eine vollständige Partie erzeugt je Ansage- und Kartenentscheidung aller vier Sitze genau einen geordneten Datensatz mit Stand, legalen Optionen, gewählter Aktion und tatsächlicher Bot-Begründung oder explizitem Hinweis, dass das Motiv nicht gespeichert wurde. Der Datensatz übersteht App-Neustart und lässt sich als lesbare `.txt`-Datei offline teilen. Eine reproduzierbare Regression deckt Hans’ gespeichertes Eichel-Solo-Blatt ab; Tests belegen Kandidatenvergleich auf denselben Deals/Policies, erwartete gegnerische Stiche/Augen, Wahrscheinlichkeit für mindestens 61 gegnerische Augen, Unsicherheits- und Tarifausgabe sowie die Trennung von damaliger Erwartung und tatsächlichem Ergebnis. Bestehende Android-/Core-Tests, >80 % gemessene Zeilenabdeckung und die geltenden SonarQube-Gates bestehen.
+**Abnahme:** Alle Ansage- und Klopf-Szenarien sind `gruen`, darunter Hans' Blatt vom 17. November. Der Bericht je Ansage enthält die genannten Zahlen samt Unsicherheit. Erwartung und tatsächlicher Ausgang werden getrennt ausgewiesen.
 
-**Verfügbarkeit des gemeldeten Hans-Spiels (17. November 2026): Vorhanden.** Die abgeschlossene Hans-Partie lässt sich aus der gespeicherten Pixel-Session vollständig rekonstruieren; der bisherige Journal-Eintrag bleibt unabhängig davon Sepps Eichel-Solo. Die vollständige Hans-Partie kann als Regression/Analyse-Fixture für das neue Protokoll und die Ansagebewertung dienen. Die historische Begründungsspur bleibt jedoch unbekannt und darf nur als erneute Policy-Nachrechnung ausgewiesen werden.
+**Status:** offen.
 
-## Noch benötigte Entscheidung/Vorlage
+### 6. Ansage-Maske nach Referenz
 
-Für authentische Kartenbilder wird ein kompletter, rechtmäßig nutzbarer Satz aus 32 Kartenfronten benötigt oder die ausdrückliche Freigabe, ein neues eigenständiges Set nach der vorhandenen Referenz zu gestalten. Der vorhandene Screenshot ist dafür allein nicht ausreichend. Die übrigen offenen Regeln und die genannten Online-Quellen sollen in Arbeitspaket 0 aus den bisherigen Projektnachrichten übernommen werden, nicht erneut stillschweigend neu interpretiert werden.
+- Maske und Ablauf nach [spielansage.md](../wissen/spielansage.md): Kopfzeile, schmaler Schaltflächenstapel in der Tischmitte, „Tout“ als eigenes Feld neben Farbwenz, Wenz und Solo, Sprechblasen an den Sitzen.
+- Nach außen erscheint in der ersten Runde nur `Dad`, `Auch` oder `Weiter`, in der Verhandlung nur die Spielhöhe und die Farbe erst mit der endgültigen Ansage.
+- Zu niedrige Spiele sind ausgegraut. Eine Münze am Sitz zeigt, wer gedoppelt hat.
+- Keine Übernahme fremder Grafiken; die Referenz gibt nur Anordnung und Bedienung vor.
 
-## Verifizierte Projektunterlagen
+**Abnahme:** Vergleich auf dem Pixel mit den beiden Referenzbildern durch den Nutzer; Tests für die erste Runde, die Verhandlung mit Höhergehen und die endgültige Ansage; Wiederherstellung nach Unterbrechung in jeder Ansagephase.
 
-- [POLICY_EVOLUTION.md](../../POLICY_EVOLUTION.md): Genom- und Trainingsverfahren samt bekannten Grenzen.
-- [POLICY_VALIDATION.md](../../POLICY_VALIDATION.md): Holdouts und Rollenresultate; positive Gesamtwerte bedeuten keine Freigabe aller Rollen.
-- [GameBiddingRules.java](../../src/main/java/schafkopf/rules/GameBiddingRules.java): aktuelle Ansagerangfolge.
-- [GameBiddingAdvisor.java](../../src/main/java/schafkopf/ai/GameBiddingAdvisor.java), [SimpleBot.java](../../src/main/java/schafkopf/ai/SimpleBot.java): heutige Ansage- und Kartenwahl.
-- [GameSession.java](../../src/main/java/schafkopf/state/GameSession.java), [BettingState.java](../../src/main/java/schafkopf/model/BettingState.java): Sitz-, Ansage-, Speicher- und Einsatzlogik.
-- [PostGameAnalyzer.java](../../src/main/java/schafkopf/analysis/PostGameAnalyzer.java): aktueller Karten-Nachkarteln-Prototyp.
-- [MainActivity.kt](../../android-app/app/src/main/java/schafkopf/android/MainActivity.kt), [CardArt.kt](../../android-app/app/src/main/java/schafkopf/android/CardArt.kt): Android-Ablauf und Kartenillustration.
+**Status:** offen. Die Fragen zur Ansage sind beantwortet; die sofortige, nur für mich sichtbare Farbwahl ist bestätigt.
+
+### 7. Schlussfolgern aus Ansage und Spielverhalten
+
+- Die als Hinweis oder Vorannahme markierten Schlüsse I3–I5 und I7–I15 aus [faustregeln.md](../wissen/faustregeln.md) gewichten mögliche Verteilungen. Harte Schlüsse aus Schritt 4 werden dadurch nie verletzt.
+- Im Rufspiel wird der vermutete Partner geführt, bevor die Ruf-Sau fällt.
+- Annahmen bleiben korrigierbar: Passt eine spätere Karte nicht zur Vermutung, wird sie zurückgenommen.
+
+**Abnahme:** Szenarien, in denen eine Beobachtung die Einschätzung nachweislich verschiebt, zum Beispiel „Mitspieler schmiert nicht“ oder „Nichtspieler spielt früh Trumpf“. Die tatsächliche Verteilung bleibt in zufälligen Partien immer möglich.
+
+**Status:** offen.
+
+### 8. Vorausrechnen im Kartenspiel und exaktes Endspiel
+
+- Für die Kandidatenkarten Verteilungen ziehen, die zu Schritt 4 passen und nach Schritt 7 gewichtet sind, und mit den Faustregel-Bots zu Ende spielen.
+- Auswahl zuerst nach Gewinnwahrscheinlichkeit, dann nach erwarteter Auszahlung. Liegt der Unterschied im Rauschen, gilt die Faustregel.
+- Sind nur noch wenige Verteilungen möglich, werden sie vollständig durchgerechnet.
+- Rechenzeit je Zug auf dem Pixel messen und ein Zeitbudget festlegen.
+
+**Abnahme:** Endspielszenarien mit erzwingbarem Gewinn werden gefunden. Die gemessene Rechenzeit auf dem Pixel ist dokumentiert. Alle Szenarien bleiben `gruen`.
+
+**Status:** offen.
+
+### 9. Nachkarteln, Gedankenblase und Rückmeldung
+
+- Je Ansage- und Kartenentscheidung aller Sitze ein Datensatz: Stand, Wissensstand, legale Möglichkeiten, Wahl, Kennung der Regel oder Zahlen des Vorausrechnens.
+- Schlüssel im Protokoll enthalten Vertrag und Trumpffarbe; heute überschreiben sich die vier Solo-Farben gegenseitig.
+- Partie und Protokoll überstehen einen Neustart und lassen sich offline als Textdatei teilen; Aufbewahrung begrenzt, mit Löschmöglichkeit.
+- Gedankenblase: Der Bot zeigt kurz, warum er diese Karte spielt; auf Wunsch wartet das Spiel auf ein Antippen.
+- Rückmeldung: Der Nutzer kann zu einer Entscheidung einen kurzen Kommentar eingeben. Kommentar und Spielstand werden zusammen exportiert und in der nächsten Entwicklungssitzung zu einem Szenario.
+- Nachkarteln mit offenen Karten (der allwissende Beobachter) ordnet jeden Fehlgriff einer Ursache zu: Blatteinstufung, Faustregel, Schlussfolgerung oder ungünstige Verteilung. Es sucht den Knackpunkt der Partie, nicht nur eine einzelne bessere Karte.
+- Tatsächliche Entscheidungsgrundlage und nachträgliche Erklärung bleiben getrennt gekennzeichnet. Das Motiv menschlicher Züge gilt als unbekannt, solange kein Kommentar vorliegt.
+- Sie-Partien ohne Stiche werden unterstützt.
+
+**Abnahme:** Eine vollständige Partie erzeugt je Entscheidung genau einen Datensatz, der Neustart und Export übersteht. Tests belegen die Ursachenzuordnung an vorgegebenen Partien. Gedankenblase und Kommentar sind auf dem Pixel geprüft.
+
+**Status:** offen.
+
+### 10. Unterschiedliche Bots
+
+- Jeder Bot hat ein eigenes Profil: Schwellen für Klopfen und Ansage von vorsichtig bis mutig, Neigung zu Kontra, zum Untertreiben (N5) und zum Schmieren auf Verdacht; später auch eine eigene Rangfolge der Faustregeln.
+- Kleine Zufallsabweichung nur zwischen Möglichkeiten, die nach Faustregel oder Vorausrechnen nahezu gleich gut sind. Legalität, sichere Schlüsse und klar beste Karten werden nie ausgewürfelt.
+- Der Zufall ist über einen Startwert wiederholbar. Szenarien laufen ohne Zufall.
+- Vorhanden ist die Einteilung Maurer, Solide und Zocker in `Personality`; sie wirkt heute nur auf die Rufspiel-Schwelle.
+
+**Abnahme:** Die Szenarien bleiben für jedes Profil `gruen`, soweit sie nicht ausdrücklich vom Profil abhängen. Über viele Partien unterscheiden sich die Profile messbar in Klopf- und Ansagehäufigkeit. Der Nutzer bestätigt den Eindruck am Pixel.
+
+**Status:** offen, nach Schritt 5.
+
+### 11. Regeln weiterentwickeln
+
+- **Weg A, sicher machbar:** Eine Rückmeldung des Nutzers, ein exportiertes Protokoll oder ein Befund des Nachkartelns wird ein Szenario. Der Agent formuliert dazu einen Regel-Kandidaten mit Kennung. Der Kandidat wird am ganzen Katalog geprüft und nach Freigabe aufgenommen. Regeln, die sich nicht bewähren, werden abgeschaltet.
+- **Weg B, Versuch mit offenem Ausgang:** Das Nachkarteln sammelt über viele Bot-Partien Lagen, in denen eine andere Karte auf den passenden Verteilungen klar besser war. Ähnliche Lagen werden zusammengefasst und als Regel-Kandidat vorgeschlagen. Das geht nur für Regeln, die sich mit den vorhandenen Lage-Merkmalen ausdrücken lassen.
+- Kein Kandidat wird ohne Katalogprüfung und Freigabe des Nutzers wirksam.
+- Die App bleibt offline; auf dem Gerät läuft kein Sprachmodell. Regelvorschläge des Agenten entstehen in Entwicklungssitzungen.
+- Wenige benannte Schwellen werden am Katalog und an gepaarten Partien eingestellt. Kein genetisches Verfahren.
+
+**Abnahme:** Mindestens eine Regel ist auf Weg A vom Kommentar bis zum bestandenen Szenario gegangen. Für Weg B liegt ein Bericht vor, ob brauchbare Kandidaten entstehen.
+
+**Status:** offen. Weg A ist ab Schritt 2 nutzbar; der Kommentar aus der App kommt mit Schritt 9.
+
+### 12. Genom-Code und -Dateien entfernen
+
+- Nach Schritt 2 und 5 nutzt das Spiel das Genom nicht mehr. Zu entfernen sind dann die Klassen für Genom, Evolution, Turniere und Kandidatenvalidierung, `config/genomes/`, `config/policy-genome.properties`, `POLICY_EVOLUTION.md`, `POLICY_VALIDATION.md`, die zugehörigen Tests und Kommandos, der Skill `policy-candidate-review`, die Verweise auf die Genom-Dokumente in den übrigen Skills und die Genom-Zeilen in `AGENTS.md`.
+- Vor dem Löschen legt der Agent die genaue Dateiliste vor; gelöscht wird erst nach ausdrücklicher Freigabe.
+
+**Abnahme:** Core- und Android-Build laufen durch; im Quelltext gibt es keine Verweise auf das Genom mehr.
+
+**Status:** offen.
+
+## Offene Entscheidungen und benötigte Eingaben
+
+1. **Szenarien:** Durchsicht durch den Nutzer; die offene Ruffarbe-Frage ist entschieden und als erwartete Gras-7 eingetragen.
+2. **Zeitbudget je Bot-Zug** auf dem Pixel, nach der ersten Messung in Schritt 8.
+3. **Auf dem Pixel noch nicht geprüft:** Popups für „alle passen“, Countdown für Kontra und Re, Rückschau auf den eigenen letzten Stich, Sie-Ablauf, Meldung „Schafkopf reagiert nicht“.
+
+Erledigt am 19. Dezember 2026: Schneider-Regel, Ansagestil der Bots (unterschiedlich), Gras-Ober-Signal (entfällt), Fragen zur Spielansage, Farbwahl in der Maske (sofort, nur für mich sichtbar), Rufer und Ruffarbe (Faustregel N2, kein Verbot).
+
+## Verweise
+
+- [AGENTS.md](../../AGENTS.md): Arbeitsregeln für Agenten
+- [SimpleBot.java](../../src/main/java/schafkopf/ai/SimpleBot.java), [RufspielLeadStrategy.java](../../src/main/java/schafkopf/ai/RufspielLeadStrategy.java): heutige Kartenwahl
+- [GameMemory.java](../../src/main/java/schafkopf/ai/GameMemory.java), [BeliefSampler.java](../../src/main/java/schafkopf/ai/BeliefSampler.java), [DecisionAnalysis.java](../../src/main/java/schafkopf/ai/DecisionAnalysis.java): Buchführung, Verteilungsziehung, Vorausrechnen
+- [GameBiddingAdvisor.java](../../src/main/java/schafkopf/ai/GameBiddingAdvisor.java), [GameBiddingRules.java](../../src/main/java/schafkopf/rules/GameBiddingRules.java): Ansage
+- [GameSession.java](../../src/main/java/schafkopf/state/GameSession.java), [SchafkopfGame.java](../../src/main/java/schafkopf/state/SchafkopfGame.java): Ablauf und Abrechnung
+- [PostGameAnalyzer.java](../../src/main/java/schafkopf/analysis/PostGameAnalyzer.java): heutiges Nachkarteln
+- [MainActivity.kt](../../android-app/app/src/main/java/schafkopf/android/MainActivity.kt): Android-Ablauf

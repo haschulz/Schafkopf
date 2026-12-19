@@ -486,6 +486,18 @@ class ContractRulesTest {
         assertEquals(0, players.stream().mapToInt(ledger::getBalance).sum());
     }
 
+    @Test
+    void farbwenzToutKeepsSuitAndTout() {
+        Player caller = new Player("1", "Sepp");
+        WenzContract contract = new WenzContract(caller, Suit.GRAS, true);
+
+        assertEquals(GameType.FARBWENZ, contract.gameType());
+        assertEquals(Suit.GRAS, contract.trumpSuit());
+        assertTrue(contract.isTout());
+        assertTrue(contract.displayName().contains("Farbwenz auf Gras"));
+        assertTrue(contract.displayName().contains("Tout"));
+    }
+
     private List<Player> ramschPlayers() {
         return List.of(new Player("1", "P1"), new Player("2", "P2"),
                 new Player("3", "P3"), new Player("4", "P4"));

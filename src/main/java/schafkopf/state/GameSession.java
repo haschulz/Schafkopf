@@ -127,6 +127,7 @@ public final class GameSession {
     private static final String DEFAULT_FALSE = "false";
     private static final String SAUSPIEL_OPTION_PREFIX = "SAUSPIEL_";
     private static final String FARBWENZ_OPTION_PREFIX = "FARBWENZ_";
+    private static final String FARBWENZ_TOUT_OPTION_PREFIX = "FARBWENZ_TOUT_";
     private static final List<Personality> BOT_PERSONALITIES = List.of(
             Personality.MAURER, Personality.SOLIDE, Personality.ZOCKER);
     private static final Set<GameType> SUPPORTED_BID_TYPES = Set.of(
@@ -485,7 +486,7 @@ public final class GameSession {
             case RUFSPIEL -> new RufspielContract(caller, suit);
             case FARBSOLO -> new SoloContract(caller, suit, tout);
             case WENZ -> new WenzContract(caller, tout);
-            case FARBWENZ -> new WenzContract(caller, suit);
+            case FARBWENZ -> new WenzContract(caller, suit, tout);
             case GEIER -> new GeierContract(caller);
             case BETTEL -> new BettelContract(caller);
             case RAMSCH -> new RamschContract();
@@ -642,7 +643,7 @@ public final class GameSession {
             throw new IllegalArgumentException("That contract cannot overbid the current announcement");
         }
         currentBid = candidate;
-        bidMessages.add(new BidMessage(HUMAN_SEAT, contractLabel(candidate) + "!"));
+        bidMessages.add(new BidMessage(HUMAN_SEAT, publicContractSpeech(candidate)));
         humanContractPending = false;
         contractBiddingIndex++;
         runContractBidding();
@@ -859,8 +860,8 @@ public final class GameSession {
             if (candidate != null && biddingRules.supports(candidate.gameType())
                     && biddingRules.canAnnounce(candidate, currentBid)) {
                 currentBid = candidate;
-                bidMessages.add(new BidMessage(seat, contractLabel(candidate) + "!"));
-                message = player.name() + " sagt " + contractLabel(candidate) + "!";
+                bidMessages.add(new BidMessage(seat, publicContractSpeech(candidate)));
+                message = player.name() + " probiert " + publicContractCategory(candidate) + ".";
             } else {
                 bidMessages.add(new BidMessage(seat, CALL_WITHDRAW));
                 message = player.name() + " sagt " + CALL_WITHDRAW;
@@ -874,6 +875,8 @@ public final class GameSession {
             message = "Alle sagen weiter. Bitte die Regel für ‚Keiner spielt‘ wählen.";
             return;
         }
+        bidMessages.add(new BidMessage(players.indexOf(currentBid.caller()),
+                "Gut, dann spiele ich " + finalContractSpeech(currentBid) + "!"));
         message = contractLabel(currentBid) + " von " + currentBid.caller().name() + " wird gespielt.";
         startGame(currentBid);
     }
@@ -908,6 +911,11 @@ public final class GameSession {
         addBidOption(options, "WENZ", "Wenz", new WenzContract(human));
         addBidOption(options, FARBWENZ_OPTION_PREFIX + soloSuit.name(), "Farbwenz · " + suitLabel(soloSuit),
             new WenzContract(human, soloSuit));
+        for (Suit suit : Suit.values()) {
+            addBidOption(options, FARBWENZ_TOUT_OPTION_PREFIX + suit.name(),
+                    "Farbwenz Tout · " + suitLabel(suit),
+                    new WenzContract(human, suit, true));
+        }
         List<Suit> validCalledSuits = rufspielAdvisor.getValidRufspielSuits(human);
         if (validCalledSuits.isEmpty()) {
             options.add(new BidOption("SAUSPIEL", "Sauspiel", false, true));
@@ -934,6 +942,9 @@ public final class GameSession {
             Suit calledSuit = Suit.valueOf(optionId.substring(SAUSPIEL_OPTION_PREFIX.length()));
             return rufspielAdvisor.getValidRufspielSuits(human).contains(calledSuit)
                     ? new RufspielContract(human, calledSuit) : null;
+        }
+        if (optionId.startsWith(FARBWENZ_TOUT_OPTION_PREFIX)) {
+            return new WenzContract(human, Suit.valueOf(optionId.substring(FARBWENZ_TOUT_OPTION_PREFIX.length())), true);
         }
         if (optionId.startsWith(FARBWENZ_OPTION_PREFIX)) {
             return new WenzContract(human, Suit.valueOf(optionId.substring(FARBWENZ_OPTION_PREFIX.length())));
@@ -1020,12 +1031,48 @@ public final class GameSession {
             return contract.isTout() ? "Wenz Tout" : "Wenz";
         }
         if (contract.gameType() == GameType.FARBSOLO) {
-            return contract.isTout() ? "Solo Tout" : "Solo";
+            return contract.isTout() ? "Solo-Tout" : "Solo";
         }
         return contract.displayName();
     }
 
     private static String suitLabel(Suit suit) {
         return suit == Suit.SCHELLEN ? "Schelln" : suit.displayName();
+    }
+
+    private static String publicContractCategory(GameContract contract) {
+        return switch (contract.gameType()) {
+            case RUFSPIEL -> "Sauspiel";
+            case FARBWENZ -> contract.isTout() ? "Farbwenz-Tout" : "Farbwenz";
+            case WENZ -> contract.isTout() ? "Wenz-Tout" : "Wenz";
+            case FARBSOLO -> contract.isTout() ? "Solo-Tout" : "Solo";
+            case SIE -> "Sie";
+            default -> contractLabel(contract);
+        };
+    }
+
+    private static String publicContractSpeech(GameContract contract) {
+        if (contract.gameType() == GameType.SIE) {
+            return "Sie!";
+        }
+        return "Ich probiere " + publicContractCategory(contract) + ".";
+    }
+
+    private static String finalContractSpeech(GameContract contract) {
+        if (contract instanceof RufspielContract rufspiel) {
+            return suitLabel(rufspiel.calledSuit()) + "-Sauspiel";
+        }
+        if (contract instanceof WenzContract wenz) {
+            if (wenz.trumpSuit() != null) {
+                return suitLabel(wenz.trumpSuit()) + "-Farbwenz"
+                        + (wenz.isTout() ? "-Tout" : "");
+            }
+            return "Wenz" + (wenz.isTout() ? "-Tout" : "");
+        }
+        if (contract instanceof SoloContract solo) {
+            return suitLabel(solo.trumpSuit()) + "-Solo"
+                    + (solo.isTout() ? "-Tout" : "");
+        }
+        return contractLabel(contract);
     }
 }

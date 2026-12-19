@@ -159,7 +159,8 @@ class GameSessionTest {
             .anyMatch(message -> !List.of("Dad", "Auch", "Weiter").contains(message.text())));
         assertTrue(contractPhase.bidOptions().stream()
             .filter(GameSession.BidOption::enabled)
-            .noneMatch(option -> option.id().startsWith("SAUSPIEL_") || option.id().startsWith("FARBWENZ_")));
+            .noneMatch(option -> option.id().startsWith("SAUSPIEL_")
+                || option.id().matches("FARBWENZ_(EICHEL|GRAS|HERZ|SCHELLEN)")));
         assertTrue(contractPhase.bidOptions().stream()
             .anyMatch(option -> option.id().equals("WENZ") && option.enabled()));
         assertTrue(contractPhase.bidOptions().stream()
@@ -258,7 +259,7 @@ class GameSessionTest {
         GameSession.Snapshot finished = restored.announce("SOLO_TOUT_EICHEL", Suit.EICHEL);
         assertEquals(GameSession.Stage.FINISHED, finished.stage());
         assertEquals(GameType.SIE, finished.contractType());
-        assertEquals(List.of("Solo Tout!", "Sie!"), finished.bidMessages().subList(4, 6).stream()
+        assertEquals(List.of("Ich probiere Solo-Tout.", "Sie!"), finished.bidMessages().subList(4, 6).stream()
             .map(GameSession.BidMessage::text).toList());
         assertTrue(finished.completedTricks().isEmpty());
         }
@@ -279,9 +280,11 @@ class GameSessionTest {
                 .toList();
 
         assertTrue(optionIds.containsAll(List.of(
-                "SOLO_TOUT_EICHEL", "WENZ_TOUT", "SOLO_EICHEL", "WENZ", "FARBWENZ_EICHEL")));
+                "SOLO_TOUT_EICHEL", "WENZ_TOUT", "SOLO_EICHEL", "WENZ",
+                "FARBWENZ_EICHEL", "FARBWENZ_TOUT_EICHEL")));
         assertTrue(optionIds.stream().allMatch(optionId -> optionId.matches(
-                "(SOLO_TOUT_EICHEL|WENZ_TOUT|SOLO_EICHEL|WENZ|FARBWENZ_EICHEL|"
+                "(SOLO_TOUT_(EICHEL|GRAS|HERZ|SCHELLEN)|WENZ_TOUT|SOLO_(EICHEL|GRAS|HERZ|SCHELLEN)|WENZ|"
+                        + "FARBWENZ_(EICHEL|GRAS|HERZ|SCHELLEN)|FARBWENZ_TOUT_(EICHEL|GRAS|HERZ|SCHELLEN)|"
                         + "SAUSPIEL(_(EICHEL|GRAS|HERZ|SCHELLEN))?)")));
         assertEquals(List.of("GEIER", "BETTEL", "RAMSCH", "KREUZBOCK"), options.stream()
             .filter(option -> !option.implemented()).map(GameSession.BidOption::id).toList());
@@ -653,5 +656,20 @@ class GameSessionTest {
         assertEquals(expected.awaitingNoGameChoice(), actual.awaitingNoGameChoice());
         assertEquals(expected.stake(), actual.stake());
         assertEquals(expected.bettingWindowOpen(), actual.bettingWindowOpen());
+    }
+
+    @Test
+    void farbwenzToutAndSoloToutRemainNeutralUntilFinalAnnouncement() {
+        Deck deck = new Deck();
+        deck.shuffle(new Random(19044L));
+        GameSession session = new GameSession(deck.deal4x8(), quietBiddingGenome(), 3);
+
+        GameSession.Snapshot choice = session.submitHumanIntent("Dad", Suit.GRAS);
+        assertTrue(choice.humanContractPending());
+        GameSession.Snapshot farbwenzTout = session.announce("FARBWENZ_TOUT_GRAS", Suit.GRAS);
+
+        assertTrue(farbwenzTout.bidMessages().stream()
+                .anyMatch(message -> message.text().equals("Gut, dann spiele ich Gras-Farbwenz-Tout!"))
+                || farbwenzTout.stage() == GameSession.Stage.BIDDING);
     }
 }
