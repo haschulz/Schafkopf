@@ -3,6 +3,7 @@
 # Felder wie in kartenspiel.txt, dazu:
 #   art:       klopfen
 #   hand:      die ersten vier Karten
+#   sitz:      1 | 2 | 3 | 4   Platz in der Ansagefolge, 1 ist Vorhand (Standard: nicht Vorhand)
 #   erwartet:  ja | nein
 
 szenario: klopfen-zwei-ober-unter-und-sau
@@ -32,7 +33,7 @@ grund: Zwei Ober und eine Fehl-Sau.
 szenario: klopfen-drei-fehlsauen
 art: klopfen
 quelle: sauspiel.de Lange Karte 2; sauspiel.de Goldene Regel 2
-stand: offen
+stand: gruen
 hand: Eichel-Sau, Gras-Sau, Schellen-Sau, Eichel-9
 erwartet: ja
 grund: Ohne Trumpf, aber mit drei Fehl-Sauen: Man wird gerufen, oder ein Wenz ist möglich.
@@ -51,3 +52,21 @@ stand: gruen
 hand: Eichel-9, Gras-8, Schellen-König, Herz-7
 erwartet: nein
 grund: Ein kleiner Trumpf und nichts dazu.
+
+szenario: klopfen-unter-und-zwei-sauen-am-ausspiel
+art: klopfen
+quelle: sauspiel.de Lange Karte 2
+stand: gruen
+sitz: 1
+hand: Gras-Unter, Herz-Sau, Gras-Sau, Eichel-7
+erwartet: ja
+grund: Für einen Wenz reichen dem Ausspieler ein Unter und zwei Sauen.
+
+szenario: klopfen-unter-und-zwei-sauen-in-der-mitte
+art: klopfen
+quelle: sauspiel.de Lange Karte 2
+stand: gruen
+sitz: 2
+hand: Gras-Unter, Herz-Sau, Gras-Sau, Eichel-7
+erwartet: nein
+grund: In Mittel- oder Hinterhand müsste es der Eichel-Unter sein.

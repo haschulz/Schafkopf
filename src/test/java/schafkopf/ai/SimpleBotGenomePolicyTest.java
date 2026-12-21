@@ -122,7 +122,7 @@ class SimpleBotGenomePolicyTest {
         }
 
     @Test
-    void genomeCanChangeFarbsoloLeadFromHighestTrumpToHighPointSau() {
+    void genomeCannotChangeFarbsoloLeadFromHighestTrumpToHighPointSau() {
         Player caller = new Player("1", "Sepp");
         Card highestTrump = new Card(Suit.EICHEL, Rank.OBER);
         Card ace = new Card(Suit.EICHEL, Rank.SAU);
@@ -136,51 +136,51 @@ class SimpleBotGenomePolicyTest {
         PolicyGenome pointSeekingGenome = PolicyGenome.baseline()
                 .withWeight("card.FARBSOLO.recommendation", 0.0)
                 .withWeight("card.FARBSOLO.points", 10.0);
-        MoveExplanation evolvedMove = new SimpleBot(rules, true, pointSeekingGenome)
+        MoveExplanation changedMove = new SimpleBot(rules, true, pointSeekingGenome)
                 .chooseMove(caller, trick, contract, team, 1);
 
         assertEquals(highestTrump, defaultMove.card());
-        assertEquals(ace, evolvedMove.card());
-        assertTrue(rules.getLegalMovesForContract(caller, trick, contract, false, 1).contains(evolvedMove.card()));
+        assertEquals(highestTrump, changedMove.card());
+        assertTrue(rules.getLegalMovesForContract(caller, trick, contract, false, 1).contains(changedMove.card()));
     }
 
     @Test
-    void genomeCanChangeRufspielLeadWithoutBypassingLegalMoves() {
+    void genomeCannotChangeRufspielLeadWithoutBypassingLegalMoves() {
         Player caller = new Player("1", "Sepp");
         Player defender = new Player("2", "Hans");
         Player partner = new Player("3", "Franz");
         Player otherDefender = new Player("4", "Michl");
         List<Player> players = List.of(caller, defender, partner, otherDefender);
         Card highestTrump = new Card(Suit.EICHEL, Rank.OBER);
-        Card ace = new Card(Suit.EICHEL, Rank.SAU);
-        caller.setHand(List.of(highestTrump, ace, new Card(Suit.SCHELLEN, Rank.SIEBEN)));
+        caller.setHand(List.of(highestTrump, new Card(Suit.EICHEL, Rank.SAU), new Card(Suit.SCHELLEN, Rank.SIEBEN)));
         partner.setHand(List.of(new Card(Suit.GRAS, Rank.SAU)));
         RufspielContract contract = new RufspielContract(caller, Suit.GRAS);
         Trick trick = new Trick(1, caller);
         GameMemory memory = new GameMemory(players, rules);
 
-        MoveExplanation move = new SimpleBot(rules, true, PolicyGenome.baseline()
+        MoveExplanation baselineMove = new SimpleBot(rules, true, PolicyGenome.baseline())
+                .chooseMove(caller, trick, contract, partner, false, 1, memory, List.of(defender, partner, otherDefender));
+        MoveExplanation pointSeekingMove = new SimpleBot(rules, true, PolicyGenome.baseline()
                 .withWeight("card.RUFSPIEL.recommendation", 0.0)
                 .withWeight("card.RUFSPIEL.points", 10.0))
                 .chooseMove(caller, trick, contract, partner, false, 1, memory, List.of(defender, partner, otherDefender));
 
-        List<Card> legalMoves = rules.getLegalMoves(caller, trick, contract, false, 1);
-        assertEquals(ace, move.card());
-        assertTrue(legalMoves.contains(move.card()));
+        assertEquals(highestTrump, baselineMove.card());
+        assertEquals(highestTrump, pointSeekingMove.card());
+        assertTrue(rules.getLegalMoves(caller, trick, contract, false, 1).contains(pointSeekingMove.card()));
     }
 
     @Test
-    void farbwenzCardGenomeCanChangeThePostDeclarationPlay() {
+    void genomeCannotChangeFarbwenzPostDeclarationPlay() {
         Player caller = new Player("1", "Sepp");
         Card highestTrump = new Card(Suit.EICHEL, Rank.UNTER);
-        Card highPointTrump = new Card(Suit.EICHEL, Rank.SAU);
-        caller.setHand(List.of(highestTrump, highPointTrump,
+        caller.setHand(List.of(highestTrump, new Card(Suit.EICHEL, Rank.SAU),
                 new Card(Suit.GRAS, Rank.SIEBEN), new Card(Suit.SCHELLEN, Rank.ACHT)));
         WenzContract contract = new WenzContract(caller, Suit.EICHEL);
         Trick trick = new Trick(1, caller);
         List<Player> team = List.of(caller);
 
-        MoveExplanation defaultMove = new SimpleBot(rules, true, PolicyGenome.baseline())
+        MoveExplanation baselineMove = new SimpleBot(rules, true, PolicyGenome.baseline())
                 .chooseMove(caller, trick, contract, team, 1);
         PolicyGenome pointSeekingGenome = PolicyGenome.baseline()
                 .withWeight("card.FARBWENZ.recommendation", 0.0)
@@ -190,14 +190,14 @@ class SimpleBotGenomePolicyTest {
         MoveExplanation changedMove = new SimpleBot(rules, true, pointSeekingGenome)
                 .chooseMove(caller, trick, contract, team, 1);
 
-        assertEquals(highestTrump, defaultMove.card());
-        assertEquals(highPointTrump, changedMove.card());
+        assertEquals(highestTrump, baselineMove.card());
+        assertEquals(highestTrump, changedMove.card());
         assertTrue(rules.getLegalMovesForContract(caller, trick, contract, false, 1)
                 .contains(changedMove.card()));
     }
 
     @Test
-    void genericCardWeightsApplyWhenWenzSpecificWeightIsMissing() {
+    void genomeCannotOverrideGenericWenzCardChoice() {
         Player caller = new Player("1", "Sepp");
         Player leader = new Player("2", "Hans");
         Player follower = new Player("3", "Franz");
@@ -218,7 +218,7 @@ class SimpleBotGenomePolicyTest {
     }
 
     @Test
-    void contractSpecificCardWeightOverridesGenericFallback() {
+    void genomeCannotOverrideContractSpecificWenzChoice() {
         Player caller = new Player("1", "Sepp");
         Player leader = new Player("2", "Hans");
         Player follower = new Player("3", "Franz");
@@ -236,11 +236,11 @@ class SimpleBotGenomePolicyTest {
         MoveExplanation move = new SimpleBot(rules, true, specificOverride)
                 .chooseMove(follower, trick, contract, List.of(caller), 1);
 
-        assertEquals(new Card(Suit.GRAS, Rank.SIEBEN), move.card());
+        assertEquals(new Card(Suit.GRAS, Rank.SAU), move.card());
     }
 
         @Test
-        void roleSpecificCardWeightOverridesContractAndGlobalWeights() {
+        void genomeCannotOverrideRoleSpecificWenzChoice() {
                 Player caller = new Player("1", "Sepp");
                 Player leader = new Player("2", "Hans");
                 Player defender = new Player("3", "Franz");
@@ -258,7 +258,7 @@ class SimpleBotGenomePolicyTest {
                 MoveExplanation move = new SimpleBot(rules, true, rolePolicy)
                                 .chooseMove(defender, trick, contract, List.of(caller), 1);
 
-                assertEquals(new Card(Suit.GRAS, Rank.SIEBEN), move.card());
+                assertEquals(new Card(Suit.GRAS, Rank.SAU), move.card());
         }
 
         @Test
@@ -287,7 +287,80 @@ class SimpleBotGenomePolicyTest {
                 assertTrue(event.legalActions().contains(move.card().shortName()));
                 assertTrue(event.actionScores().containsKey(move.card().shortName()));
                 assertTrue(event.featuresByAction().containsKey(move.card().shortName()));
-                assertTrue(move.tacticalReasoning().contains("Genom bestätigt"));
-                assertTrue(move.tacticalReasoning().contains("Heuristikvorschlag"));
+                assertTrue(move.tacticalReasoning().contains("Heuristikvorschlag ist maßgeblich"));
+                assertTrue(move.tacticalReasoning().contains("Genomscore nur Diagnose"));
+        }
+
+        @Test
+        void rufspielDefenderWithFreeCalledSuitLeadsSideSuitWithoutOwnSau() {
+                Player caller = new Player("1", "Sepp");
+                Player defender = new Player("2", "Hans");
+                RufspielContract contract = new RufspielContract(caller, Suit.EICHEL);
+                defender.setHand(List.of(
+                                new Card(Suit.HERZ, Rank.OBER),
+                                new Card(Suit.EICHEL, Rank.UNTER),
+                                new Card(Suit.HERZ, Rank.ZEHN),
+                                new Card(Suit.HERZ, Rank.SIEBEN),
+                                new Card(Suit.GRAS, Rank.KOENIG),
+                                new Card(Suit.GRAS, Rank.SIEBEN),
+                                new Card(Suit.SCHELLEN, Rank.SAU),
+                                new Card(Suit.SCHELLEN, Rank.NEUN)));
+                GameMemory memory = new GameMemory(List.of(caller, defender), rules, contract);
+
+                MoveExplanation move = new SimpleBot(rules, true, PolicyGenome.baseline())
+                                .chooseFromPublicInformation(defender, new Trick(1, defender), contract,
+                                                false, 1, memory, List.of(caller));
+
+                assertEquals(new Card(Suit.GRAS, Rank.SIEBEN), move.card());
+        }
+
+        @Test
+        void wenzDefenderWithoutUnterLeadsSau() {
+                Player caller = new Player("1", "Sepp");
+                Player defender = new Player("2", "Hans");
+                defender.setHand(List.of(
+                                new Card(Suit.HERZ, Rank.SAU),
+                                new Card(Suit.HERZ, Rank.KOENIG),
+                                new Card(Suit.HERZ, Rank.NEUN),
+                                new Card(Suit.EICHEL, Rank.ZEHN),
+                                new Card(Suit.EICHEL, Rank.ACHT),
+                                new Card(Suit.GRAS, Rank.OBER),
+                                new Card(Suit.GRAS, Rank.NEUN),
+                                new Card(Suit.SCHELLEN, Rank.SIEBEN)));
+                WenzContract contract = new WenzContract(caller);
+
+                MoveExplanation move = new SimpleBot(rules, true, PolicyGenome.baseline())
+                                .chooseMove(defender, new Trick(1, defender), contract,
+                                                List.of(caller), 1);
+
+                assertEquals(new Card(Suit.HERZ, Rank.SAU), move.card());
+        }
+
+        @Test
+        void soloDefenderGivesLowestRanggleicheCard() {
+                Player caller = new Player("1", "Sepp");
+                Player leader = new Player("2", "Hans");
+                Player defender = new Player("3", "Franz");
+                Player partner = new Player("4", "Du");
+                SoloContract contract = new SoloContract(caller, Suit.HERZ);
+                GameMemory memory = new GameMemory(List.of(caller, leader, defender, partner), rules, contract);
+
+                Trick trick = new Trick(1, leader);
+                trick.addCard(leader, new Card(Suit.EICHEL, Rank.SAU));
+                defender.setHand(List.of(
+                                new Card(Suit.HERZ, Rank.UNTER),
+                                new Card(Suit.HERZ, Rank.NEUN),
+                                new Card(Suit.EICHEL, Rank.ACHT),
+                                new Card(Suit.EICHEL, Rank.SIEBEN),
+                                new Card(Suit.GRAS, Rank.KOENIG),
+                                new Card(Suit.GRAS, Rank.NEUN),
+                                new Card(Suit.SCHELLEN, Rank.ZEHN),
+                                new Card(Suit.SCHELLEN, Rank.ACHT)));
+
+                MoveExplanation move = new SimpleBot(rules, true, PolicyGenome.baseline())
+                                .chooseMove(defender, trick, contract, List.of(partner), 1,
+                                                null, memory, List.of(partner));
+
+                assertEquals(new Card(Suit.EICHEL, Rank.SIEBEN), move.card());
         }
 }

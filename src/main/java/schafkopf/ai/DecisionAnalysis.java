@@ -18,15 +18,67 @@ import java.util.Map;
 public final class DecisionAnalysis {
     public record Estimate(String action, double winProbability, double expectedReturnCents,
                            double returnStandardErrorCents, double probabilityLow, double probabilityHigh,
-                           double opponentEyes, double opponentTricks, int worlds, double effectiveWorlds) {
+                           double opponentEyes, double opponentTricks, int worlds, double effectiveWorlds,
+                           double worstReturnCents, double bestReturnCents,
+                           double maxOpponentEyes, double maxOpponentTricks) {
     }
 
     public record Report(Map<String, Estimate> alternatives, String selectedAction,
-                         List<String> opponentPolicies, long seed, String uncertainty) {
+                         List<String> opponentPolicies, long seed, String uncertainty, boolean passIsNoGame) {
         public Report {
             alternatives = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(alternatives));
             opponentPolicies = List.copyOf(opponentPolicies);
         }
+
+        public Report withSelection(String action) {
+            return new Report(alternatives, action, opponentPolicies, seed, uncertainty, passIsNoGame);
+        }
+
+        /** One line per contract with expectation, uncertainty and extremes, then the choice. */
+        public String bidText() {
+            return bidText("Weiter: kein Spiel, 0 ct.");
+        }
+
+        /** @param passLine wording for Weiter when it was not played out */
+        public String bidText(String passLine) {
+            StringBuilder text = new StringBuilder();
+            for (Estimate estimate : alternatives.values()) {
+                if (passIsNoGame && estimate.action().equals("PASS")) {
+                    text.append(passLine).append('\n');
+                    continue;
+                }
+                text.append(String.format(java.util.Locale.GERMAN,
+                        "%s: Gewinn %.0f %% (95-%%-Bereich %.0f–%.0f %%); Auszahlung Ø %+.0f ct "
+                                + "(Standardfehler %.0f ct), schlechtester Fall %+.0f ct, bester %+.0f ct; "
+                                + "Gegner Ø %.0f Augen, höchstens %.0f; Ø %.1f Stiche, höchstens %.0f.%n",
+                        actionLabel(estimate.action()), 100 * estimate.winProbability(),
+                        100 * estimate.probabilityLow(), 100 * estimate.probabilityHigh(),
+                        estimate.expectedReturnCents(), estimate.returnStandardErrorCents(),
+                        estimate.worstReturnCents(), estimate.bestReturnCents(), estimate.opponentEyes(),
+                        estimate.maxOpponentEyes(), estimate.opponentTricks(), estimate.maxOpponentTricks()));
+            }
+            return text.append("Gewählt: ").append(actionLabel(selectedAction)).append('.').toString();
+        }
+    }
+
+    /** German name for a contract key such as FARBSOLO:HERZ:TOUT; other actions are returned unchanged. */
+    public static String actionLabel(String action) {
+        String[] parts = action.split(":");
+        if (parts[0].equals("PASS")) {
+            return "Weiter";
+        }
+        if (parts.length < 2) {
+            return action;
+        }
+        String suit = parts[1].equals("NONE") ? "" : schafkopf.model.Suit.valueOf(parts[1]).displayName();
+        String name = switch (parts[0]) {
+            case "RUFSPIEL" -> "Sauspiel auf die " + suit + "-Sau";
+            case "FARBSOLO" -> suit + "-Solo";
+            case "FARBWENZ" -> suit + "-Farbwenz";
+            case "WENZ" -> "Wenz";
+            default -> action;
+        };
+        return parts.length > 2 ? name + " Tout" : name;
     }
 
     private record Outcome(double won, double cents, double opponentEyes, double opponentTricks) {
@@ -73,7 +125,7 @@ public final class DecisionAnalysis {
             estimates.put(action.shortName(), evaluate(information, information.contract(),
                     worlds, weights, action, action.shortName()));
         }
-        return report(estimates, seed);
+        return report(estimates, seed, false);
     }
 
     public Report contracts(DecisionInformation information, List<GameRecord.ContractSpec> candidates,
@@ -88,13 +140,13 @@ public final class DecisionAnalysis {
         java.util.Arrays.fill(weights, 1.0);
         Map<String, Estimate> estimates = new LinkedHashMap<>();
         estimates.put("PASS", standingBid == null
-                ? new Estimate("PASS", 0, 0, 0, 0, 1, 0, 0, worlds.size(), worlds.size())
+                ? new Estimate("PASS", 0, 0, 0, 0, 1, 0, 0, worlds.size(), worlds.size(), 0, 0, 0, 0)
                 : evaluate(information, standingBid, worlds, weights, null, "PASS"));
         for (GameRecord.ContractSpec candidate : candidates) {
             String key = contractKey(candidate);
             estimates.put(key, evaluate(information, candidate, worlds, weights, null, key));
         }
-        return report(estimates, seed);
+        return report(estimates, seed, standingBid == null);
     }
 
     public static String contractKey(GameRecord.ContractSpec contract) {
@@ -102,13 +154,14 @@ public final class DecisionAnalysis {
                 + (contract.tout() ? ":TOUT" : "");
     }
 
-    private Report report(Map<String, Estimate> estimates, long seed) {
+    private Report report(Map<String, Estimate> estimates, long seed, boolean passIsNoGame) {
         String selected = estimates.values().stream()
                 .max(Comparator.comparingDouble(Estimate::expectedReturnCents))
                 .orElseThrow().action();
         return new Report(estimates, selected, opponents.stream().map(PolicyGenome::id).toList(), seed,
                 "Policy-abhängige Stichprobe, kein Beweis optimalen Spiels; "
-                + "Intervalle beschreiben nur Monte-Carlo-Unsicherheit. PASS ohne Gebot: kein Spiel, 0 ct.");
+                + "Intervalle beschreiben nur Monte-Carlo-Unsicherheit. PASS ohne Gebot: kein Spiel, 0 ct.",
+                passIsNoGame);
     }
 
     private Estimate evaluate(DecisionInformation information, GameRecord.ContractSpec contract,
@@ -142,7 +195,11 @@ public final class DecisionAnalysis {
         return new Estimate(label, probability, cents, error,
                 Math.max(0, probability - margin), Math.min(1, probability + margin),
                 weighted(outcomes, weights, Outcome::opponentEyes) / total,
-                weighted(outcomes, weights, Outcome::opponentTricks) / total, outcomes.size(), effective);
+                weighted(outcomes, weights, Outcome::opponentTricks) / total, outcomes.size(), effective,
+                outcomes.stream().mapToDouble(Outcome::cents).min().orElse(0),
+                outcomes.stream().mapToDouble(Outcome::cents).max().orElse(0),
+                outcomes.stream().mapToDouble(Outcome::opponentEyes).max().orElse(0),
+                outcomes.stream().mapToDouble(Outcome::opponentTricks).max().orElse(0));
     }
 
     private double weighted(List<Outcome> outcomes, double[] weights,
@@ -167,8 +224,11 @@ public final class DecisionAnalysis {
         boolean callerSide = result.callerTeam().contains(player);
         boolean won = callerSide == result.callerTeamWon();
         var otherTeam = callerSide ? result.defenderTeam() : result.callerTeam();
+        var ownTeam = callerSide ? result.callerTeam() : result.defenderTeam();
         int payment = new Tariff(game.config()).calculatePayment(game).totalCentsPerPlayer();
-        double cents = won ? payment * otherTeam.size() : -payment * otherTeam.size();
+        // As in GameSession.outcome: in a 2:2 game every loser pays one winner; a soloist settles with each opponent.
+        int settlements = ownTeam.size() == otherTeam.size() ? 1 : otherTeam.size();
+        double cents = won ? payment * settlements : -payment * settlements;
         return new Outcome(won ? 1 : 0, cents,
                 otherTeam.stream().mapToInt(schafkopf.model.Player::totalAugen).sum(),
                 otherTeam.stream().mapToInt(member -> member.wonTricks().size()).sum());

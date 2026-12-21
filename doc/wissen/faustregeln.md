@@ -101,7 +101,7 @@ Die Faustregeln des Nutzers (N1 bis N16) stehen in [nutzerwissen.md](nutzerwisse
 | AS1 | Zuerst Trümpfe ziehen, von oben herunter. Wer nicht am Ausspiel ist, tut das beim ersten eigenen Ausspiel. | S | SL 8 |
 | AS2 | Unvermeidliche Trumpfstiche früh abgeben: je früher, desto weniger Augen fallen hinein. Abgegebene Trumpfstiche sind im Schnitt billiger als Farbstiche. | V | DI 4.10, 4.3 |
 | AS3 | Sobald alle gegnerischen Trümpfe gefallen sind, sofort die Spatzen spielen. | K | DI 4.8 |
-| AS4 | Früh im Solo in eine freie Farbe mit einem Unter einstechen („Mit am Unter gehst ned unter“), nicht mit Trumpf-Sau oder -Zehn, außer an Position 4. | S | SL 8, DI 4.4 |
+| AS4 | Früh im Solo in eine freie Farbe mit einem Unter einstechen („Mit am Unter gehst ned unter“), nicht mit Trumpf-Sau oder -Zehn, außer an Position 4. „Früh“ heißt nach Entscheidung des Nutzers vom 21.12.2026: so früh wie möglich, also bei der ersten freien Farbe; danach entscheiden die übrigen Regeln. | S | SL 8, DI 4.4 |
 | AS5 | Schmiertrümpfe nicht vorschnell zum Stechen nehmen; sie können am Ende hoch werden. Im Farbwenz dienen sie vor allem dazu, gegnerische Trümpfe zu ziehen. | V | DI 4.12, 4.13 |
 | AS6 | Wird eine freie Farbe angespielt und sitzt der Alleinspieler in Hinterhand: abspatzen erwägen, vor allem wenn der Stich billig ist und er danach in Hinterhand bleibt. Beispiel: 15 Augen liegen, der Spatz war mit 25 Verlustpunkten eingeplant. | V | DI 4.6 |
 | AS7 | Dasselbe in Mittelhand: genau abwägen. Bevor das Abspatzen in eine Zwickmühle führt, lieber einstechen. | V | DI 4.5, 4.11 |
@@ -113,8 +113,14 @@ Die Faustregeln des Nutzers (N1 bis N16) stehen in [nutzerwissen.md](nutzerwisse
 | --- | --- | --- | --- |
 | AW1 | An Position 1: erst die gegnerischen Unter ziehen, dann die eigenen Spatzen anspielen, damit die Gegner sich nicht abspatzen können. | S | SL 6 |
 | AW2 | In Mittel- oder Hinterhand je nach Wert des Stichs abspatzen oder einstechen; beim ersten eigenen Ausspiel die Unter ziehen. | V | SL 6 |
-| AW3 | Eine Zehn-König-Kombination löst man selbst mit der Zehn auf, nicht mit dem König, solange noch Luschen der Farbe im Spiel sind. Sonst hält der Gegner die Sau zurück, bis die Zehn fällt. | S | DI 4.16 |
+| AW3 | Eine Zehn-König-Kombination löst man selbst mit der Zehn auf, nicht mit dem König, solange noch Luschen der Farbe im Spiel sind. Sonst hält der Gegner die Sau zurück, bis die Zehn fällt. Bleibt die Sau bei der Zehn weg, folgt sofort der König. Bei mehreren Zehn-König-Farben zuerst die mit den meisten Luschen bei den Gegnern (Nutzer 21.12.2026). Begründung siehe unten. | S | DI 4.16 |
 | AW4 | Farbkombinationen in der richtigen Reihenfolge auflösen: zuerst blanke Karten, eine Sau-König-Kombination möglichst lange halten. | S | DI 4.17 |
+
+Begründung zu AW3 nach DI 4.16 (vom Nutzer am 21.12.2026 zitiert): Der Wenz-Spieler hat den einen fehlenden Unter geholt und gibt nur noch den Stich an die Herz-Sau ab; es geht um Schneider. Er spielt Herz so früh wie möglich, damit die Gegner ihre kleinen Herz-Karten nicht abwerfen und später schmieren können.
+
+- Spielt er den König, bemerkt der Besitzer der Sau in Hinterhand die fehlende Zehn, weicht mit einem kleinen Herz aus und wartet auf die Zehn. Bis dahin kann sich ein Gegner herzfrei gespielt haben und schmieren: Sau, Zehn und Schmiere bringen die Gegner aus dem Schneider.
+- Spielt er die Zehn, übernimmt die Sau; haben alle ein Herz, bleiben die Gegner Schneider. Bleibt die Sau weg, spielt er sofort den König nach; dann müssten schon zwei Gegner herzfrei sein und schmieren.
+- Öfter als um Schneider geht es um Sieg oder Niederlage: Dürfen die Gegner mit der Sau keinen Stich mit mehr als 30 Augen machen, bietet man die Zehn an, solange noch einige Luschen der Farbe im Spiel sind.
 
 ## AG — Gegenspieler im Alleinspiel
 

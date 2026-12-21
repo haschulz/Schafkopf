@@ -129,6 +129,62 @@ class DecisionAnalysisTest {
         }
 
     @Test
+    void contractEstimateNamesExtremesAndOnePolicyPlaysLikeThePool() {
+        List<Card> hand = schafkopf.TestKarten.karten(
+                "Eichel-Ober, Gras-Ober, Herz-Ober, Eichel-Unter, Herz-Sau, Herz-10, Herz-9, Eichel-Sau");
+        var information = new DecisionInformation(List.of("A", "B", "C", "D"), 0,
+                hand, List.of(), null, 0, SchafkopfConfig.defaults(), 2);
+        var solo = List.of(new GameRecord.ContractSpec(GameType.FARBSOLO, 0, Suit.HERZ, false));
+
+        var pool = new DecisionAnalysis(DecisionAnalysis.opponentPool()).contracts(information, solo, null, 12, 7L);
+        var single = new DecisionAnalysis(DecisionAnalysis.opponentPool().subList(0, 1))
+                .contracts(information, solo, null, 12, 7L);
+
+        var estimate = single.alternatives().get("FARBSOLO:HERZ");
+        assertEquals(pool.alternatives().get("FARBSOLO:HERZ").winProbability(), estimate.winProbability());
+        assertEquals(pool.alternatives().get("FARBSOLO:HERZ").expectedReturnCents(), estimate.expectedReturnCents());
+        assertTrue(estimate.worstReturnCents() <= estimate.expectedReturnCents()
+                && estimate.expectedReturnCents() <= estimate.bestReturnCents());
+        assertTrue(estimate.opponentEyes() <= estimate.maxOpponentEyes()
+                && estimate.opponentTricks() <= estimate.maxOpponentTricks());
+        String text = single.bidText();
+        assertTrue(text.contains("Herz-Solo: Gewinn") && text.contains("Weiter: kein Spiel, 0 ct.")
+                && text.endsWith("Gewählt: " + DecisionAnalysis.actionLabel(single.selectedAction()) + "."), text);
+        assertEquals("Gras-Farbwenz Tout", DecisionAnalysis.actionLabel("FARBWENZ:GRAS:TOUT"));
+        assertEquals("Sauspiel auf die Eichel-Sau", DecisionAnalysis.actionLabel("RUFSPIEL:EICHEL"));
+        assertEquals("Wenz", DecisionAnalysis.actionLabel("WENZ:NONE"));
+        assertEquals("Herz-10", DecisionAnalysis.actionLabel("Herz-10"));
+    }
+
+    @Test
+    void sauspielReturnIsOneTariffPerPlayerAsInTheSettlement() {
+        var players = java.util.stream.IntStream.range(0, 4)
+                .mapToObj(seat -> new schafkopf.model.Player(Integer.toString(seat + 1), "P" + seat)).toList();
+        var rules = new schafkopf.rules.RuleEngine();
+        var game = new schafkopf.state.SchafkopfGame(players, rules,
+                new SimpleBot(rules, true, schafkopf.ai.policy.PolicyGenome.baseline()));
+        game.setLogger(null);
+        game.dealRandom(4711L);
+        game.autoDetermineRufspiel();
+        game.startTrickPlay(players.get(0));
+        for (int turn = 0; turn < 31; turn++) {
+            game.playBotTurn();
+        }
+        DecisionInformation lastCard = game.decisionInformation();
+
+        var report = new DecisionAnalysis(DecisionAnalysis.opponentPool().subList(0, 1)).cards(lastCard, 4, 1L);
+        game.playBotTurn();
+
+        var result = game.result();
+        boolean callerSide = result.callerTeam().contains(players.get(lastCard.observerSeat()));
+        int tariff = new schafkopf.economy.Tariff(game.config()).calculatePayment(game).totalCentsPerPlayer();
+        assertEquals(GameType.RUFSPIEL, result.contract().gameType());
+        assertEquals(1, report.alternatives().size());
+        assertEquals(callerSide == result.callerTeamWon() ? tariff : -tariff,
+                report.alternatives().values().iterator().next().expectedReturnCents());
+    }
+
+    @Test
     void analyticalBiddingKeepsSuitCandidatesSeparateAndStrictlyOverbidsStandingContract() {
         var player = new schafkopf.model.Player("1", "A");
         player.setHand(new Deck().deal4x8().get(0));

@@ -62,6 +62,8 @@ private fun verdictColor(verdict: PostGameAnalyzer.Verdict): Color = when (verdi
 @Composable
 internal fun ReviewScreen(
     reviews: List<PostGameAnalyzer.GameReview>,
+    bidReview: PostGameAnalyzer.BidReview?,
+    bidNotes: List<String>,
     proposalCount: Int,
     onClose: () -> Unit,
     onShare: () -> Unit,
@@ -108,6 +110,9 @@ internal fun ReviewScreen(
                     Text(conclusion(review), color = DarkInk, fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(top = 6.dp))
                 }
+                if (bidReview != null) {
+                    item { BidCard(bidReview, bidNotes) }
+                }
                 items(review.decisions()) { decision ->
                     DecisionCard(decision) { card -> onTryAlternative(decision, card) }
                 }
@@ -140,6 +145,40 @@ private fun conclusion(review: PostGameAnalyzer.GameReview): String {
         review.won() -> "Gewonnen, aber mit $mistakes vermeidbaren Fehler(n)."
         mistakes == 0L -> "Verloren ohne vermeidbaren Fehler – Pech mit der Kartenverteilung."
         else -> "Verloren mit $mistakes vermeidbaren Fehler(n)."
+    }
+}
+
+@Composable
+private fun BidCard(bid: PostGameAnalyzer.BidReview, botNotes: List<String>) {
+    val color = when (bid.verdict()) {
+        PostGameAnalyzer.BidVerdict.VERTRETBAR -> Color(0xFF2E7D32)
+        PostGameAnalyzer.BidVerdict.NICHT_VERTRETBAR -> Color(0xFFC62828)
+        else -> Color(0xFF7A746A)
+    }
+    Surface(shape = RoundedCornerShape(12.dp), color = Color.White, shadowElevation = 1.dp) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text("Ansage", color = Color(0xFF6B5B45), fontSize = 12.sp)
+                    Text("${bid.callerName()} · ${bid.contractName()}", color = DarkInk,
+                        fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                }
+                Box(Modifier.clip(RoundedCornerShape(50)).background(color).padding(horizontal = 10.dp, vertical = 4.dp)) {
+                    Text(if (bid.verdict() == PostGameAnalyzer.BidVerdict.VERTRETBAR) "vertretbar" else
+                        if (bid.verdict() == PostGameAnalyzer.BidVerdict.NICHT_VERTRETBAR) "nicht vertretbar"
+                        else "ohne Maßstab", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            // Same wording as the shared text report, without its heading.
+            PostGameAnalyzer.report(bid).trim().lines().drop(1).forEach { line ->
+                Text(line, color = DarkInk, fontSize = 13.sp)
+            }
+            if (botNotes.isNotEmpty()) {
+                Text("So haben die Bots vor der Ansage gerechnet", color = Color(0xFF6B5B45), fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
+                botNotes.forEach { note -> Text(note, color = DarkInk, fontSize = 12.sp) }
+            }
+        }
     }
 }
 

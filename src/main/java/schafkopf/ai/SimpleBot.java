@@ -8,6 +8,7 @@ import schafkopf.model.Player;
 import schafkopf.model.Rank;
 import schafkopf.model.RufspielContract;
 import schafkopf.model.Suit;
+import schafkopf.model.SuitCategory;
 import schafkopf.model.Trick;
 import schafkopf.ai.policy.PolicyGenome;
 import schafkopf.ai.policy.DecisionTrace;
@@ -18,14 +19,26 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Consumer;
 
 public class SimpleBot {
     private static final String DEFENDER_ROLE = "DEFENDER";
+    private static final String SMALLEST_CARD = "B4.Kleinste";
     private record DecisionContext(GameMemory memory, List<Player> remainingPlayers, boolean complete) {
     }
 
     private record FollowContext(PlayedCard currentBest, DecisionContext decision) {
+    }
+
+    private record GenericLead(
+            Player player, List<Card> legalMoves, GameContract contract, String requirement, GameMemory memory) {
+    }
+
+    private record GenericFollow(
+            Player player, Trick trick, GameContract contract, List<Player> ownTeam, List<Card> legalMoves,
+            List<Card> winningMoves, PlayedCard currentBest, boolean teammateWinning, String requirement,
+            GameMemory memory, List<Player> remainingPlayers) {
     }
 
         public MoveExplanation chooseFromPublicInformation(
@@ -55,6 +68,9 @@ public class SimpleBot {
     private final RufspielLeadStrategy leadStrategy;
     private final PolicyGenome genome;
     private final Consumer<DecisionTrace> traceSink;
+    private final RuleSettings ruleSettings;
+    private final RuleBook<GenericLead> genericLeadBook;
+    private final RuleBook<GenericFollow> genericFollowBook;
 
     public SimpleBot(RuleEngine rules) {
         this(rules, true, PolicyGenome.loadConfigured());
@@ -74,12 +90,35 @@ public class SimpleBot {
             PolicyGenome genome,
             Consumer<DecisionTrace> traceSink
     ) {
+        this(rules, useMemoryEngine, genome, traceSink, RuleSettings.STANDARD);
+    }
+
+    public SimpleBot(
+            RuleEngine rules,
+            boolean useMemoryEngine,
+            PolicyGenome genome,
+            Consumer<DecisionTrace> traceSink,
+            RuleSettings ruleSettings
+    ) {
         this.rules = rules;
         this.useMemoryEngine = useMemoryEngine;
-        this.leadStrategy = new RufspielLeadStrategy(rules, useMemoryEngine);
+        this.leadStrategy = new RufspielLeadStrategy(rules, useMemoryEngine, ruleSettings);
         this.genome = genome;
         this.traceSink = traceSink;
+        this.ruleSettings = ruleSettings;
+        this.genericLeadBook = buildGenericLeadBook();
+        this.genericFollowBook = buildGenericFollowBook();
     }
+
+    /** The same bot with another rule set, for example one rule switched off or a different order. */
+    public SimpleBot withRules(RuleSettings settings) {
+        return new SimpleBot(rules, useMemoryEngine, genome, traceSink, settings);
+    }
+
+    public RuleSettings ruleSettings() {
+        return ruleSettings;
+    }
+
     /**
      * Chooses the optimal card with full tactical reasoning, memory, card accounting,
      * signaling semantics, and threshold evaluation ("Erst gewinnen, dann nachdenken").
@@ -121,12 +160,13 @@ public class SimpleBot {
             String reason = forcedCard.equals(contract.calledSau())
                     ? "Muss die gerufene Sau zwingend zugeben"
                     : "Einzige regelkonforme Karte";
-            return new MoveExplanation(player, forcedCard, ruleRequirement, reason, true);
+            return RuleBook.tag("Z0", new MoveExplanation(player, forcedCard, ruleRequirement, reason, true));
         }
 
         // Leading the trick (Ausspiel)
         if (trick.playedCards().isEmpty()) {
-            RufspielLeadStrategy strategy = context.complete() ? leadStrategy : new RufspielLeadStrategy(rules, false);
+            RufspielLeadStrategy strategy = context.complete()
+                    ? leadStrategy : new RufspielLeadStrategy(rules, false, ruleSettings);
             return strategy.chooseLeadMove(player, legalMoves, contract, partner, calledSauPlayedBefore, ruleRequirement,
                     context.memory());
         }
@@ -239,11 +279,13 @@ public class SimpleBot {
             ) {
         String requirement = rules.explainRuleRequirement(player, trick, contract);
         if (legalMoves.size() == 1) {
-            return new MoveExplanation(player, legalMoves.get(0), requirement, "Einzige regelkonforme Karte", true);
+            return RuleBook.tag("Z0", new MoveExplanation(player, legalMoves.get(0), requirement,
+                    "Einzige regelkonforme Karte", true));
         }
 
         if (trick.playedCards().isEmpty()) {
-            return chooseGenericLead(player, legalMoves, contract, requirement, memory);
+            return genericLeadBook.decide(
+                    new GenericLead(player, legalMoves, contract, requirement, memory), ruleSettings);
         }
 
         PlayedCard currentBest = rules.evaluateTrickWinner(trick, contract);
@@ -251,42 +293,115 @@ public class SimpleBot {
                 .filter(card -> canBeat(card, currentBest.card(), trick.leadCard(), contract))
                 .toList();
         boolean teammateWinning = ownTeam.contains(currentBest.player());
+        return genericFollowBook.decide(new GenericFollow(player, trick, contract, ownTeam, legalMoves,
+                winningMoves, currentBest, teammateWinning, requirement, memory, remainingPlayers), ruleSettings);
+    }
 
-        if (contract.gameType() == GameType.BETTEL) {
-            return chooseBettelFollow(player, trick, legalMoves, winningMoves, currentBest, contract, requirement);
+    private RuleBook<GenericFollow> buildGenericFollowBook() {
+        return new RuleBook<>("ZUGEBEN_ALLEINSPIEL", List.of(
+                new RuleBook.Rule<>("B.Bettel", "Bettel: Stich für den Spieler vermeiden bzw. erzwingen",
+                        follow -> follow.contract().gameType() == GameType.BETTEL
+                                ? Optional.of(chooseBettelFollow(follow.player(), follow.trick(), follow.legalMoves(),
+                                        follow.winningMoves(), follow.currentBest(), follow.contract(),
+                                        follow.requirement()))
+                                : Optional.empty()),
+                new RuleBook.Rule<>("B.Ramsch", "Ramsch: möglichst wenige Augen behalten",
+                        follow -> follow.contract().gameType() == GameType.RAMSCH
+                                ? Optional.of(chooseRamschFollow(follow.player(), follow.trick(), follow.legalMoves(),
+                                        follow.winningMoves(), follow.currentBest(), follow.contract(),
+                                        follow.requirement()))
+                                : Optional.empty()),
+                new RuleBook.Rule<>("N3", "Schmieren, wenn der Stich nachweislich der eigenen Partei gehört",
+                        this::chooseSmearOnSafeTrick),
+                new RuleBook.Rule<>("AS4", "Solist sticht in die erste freie Farbe mit dem kleinsten Unter",
+                        this::chooseUnterEinstechen),
+                new RuleBook.Rule<>("G7", "Aus ranggleichen Karten die kleinste zugeben",
+                        this::chooseRanggleicheDiscard),
+                new RuleBook.Rule<>(SMALLEST_CARD, "Kann oder soll nicht stechen: kleinste Karte zugeben",
+                        this::chooseSmallestDiscard),
+                new RuleBook.Rule<>("B5.Stechen", "Stich mit der günstigsten Gewinnkarte übernehmen",
+                        this::chooseCheapestWinner)));
+    }
+
+    private Optional<MoveExplanation> chooseSmearOnSafeTrick(GenericFollow follow) {
+        if (!follow.teammateWinning() || follow.memory() == null) {
+            return Optional.empty();
         }
-        if (contract.gameType() == GameType.RAMSCH) {
-            return chooseRamschFollow(player, trick, legalMoves, winningMoves, currentBest, contract, requirement);
+        List<Player> remainingOpponents = follow.remainingPlayers().stream()
+                .filter(remaining -> !follow.ownTeam().contains(remaining)).toList();
+        if (!follow.memory().isUnbeatableAgainst(follow.currentBest().card(), follow.player(), remainingOpponents)) {
+            return Optional.empty();
         }
-        List<Player> remainingOpponents = remainingPlayers.stream()
-            .filter(remaining -> !ownTeam.contains(remaining)).toList();
-        if (teammateWinning && memory != null
-            && memory.isUnbeatableAgainst(currentBest.card(), player, remainingOpponents)) {
-            Card smear = legalMoves.stream().max(Comparator.comparingInt(Card::points)
-                .thenComparingInt(card -> -sideSuitLength(player, card, contract)))
+        Card smear = follow.legalMoves().stream().max(Comparator.comparingInt(Card::points)
+                .thenComparingInt(card -> -sideSuitLength(follow.player(), card, follow.contract())))
                 .orElseThrow();
-            return new MoveExplanation(player, smear, requirement,
-                "Schmiert auf nachweislich sicheren Partnerstich: " + smear.shortName(), true);
-        }
-        if (teammateWinning || winningMoves.isEmpty()) {
-            Card discard = legalMoves.stream()
-                    .min(Comparator.comparingInt(Card::points))
-                    .orElse(legalMoves.get(0));
-            String reason = teammateWinning
-                    ? "Teammitglied führt -> legt die kleinste Karte"
-                    : "Kann den Stich nicht übernehmen -> legt die kleinste Karte";
-            return new MoveExplanation(player, discard, requirement, reason, true);
-        }
+        return Optional.of(new MoveExplanation(follow.player(), smear, follow.requirement(),
+                "Schmiert auf nachweislich sicheren Partnerstich: " + smear.shortName(), true));
+    }
 
-        Card cheapestWinner = winningMoves.stream()
+    private Optional<MoveExplanation> chooseUnterEinstechen(GenericFollow follow) {
+        GameContract contract = follow.contract();
+        Card lead = follow.trick().leadCard();
+        boolean soloistInMiddle = contract.gameType() == GameType.FARBSOLO
+                && follow.player().equals(contract.caller())
+                && follow.trick().playedCards().size() < 3
+                && !follow.teammateWinning();
+        boolean freeSuit = !contract.isTrump(lead, rules) && follow.legalMoves().stream()
+                .noneMatch(card -> !contract.isTrump(card, rules) && card.suit() == lead.suit());
+        // User decision 21.12.2026: "früh" means the first side suit the soloist cannot follow.
+        boolean firstFreeSuit = follow.memory() == null || java.util.Arrays.stream(SuitCategory.values())
+                .noneMatch(category -> category != SuitCategory.TRUMP
+                        && follow.memory().isDefiniteVoid(follow.player(), category));
+        if (!soloistInMiddle || !freeSuit || !firstFreeSuit) {
+            return Optional.empty();
+        }
+        return follow.winningMoves().stream()
+                .filter(card -> card.rank() == Rank.UNTER && contract.isTrump(card, rules))
+                .min(Comparator.comparingInt(contract::getTrumpStrength))
+                .map(unter -> new MoveExplanation(follow.player(), unter, follow.requirement(),
+                        "Solist ist in " + lead.suit().displayName() + " frei und sticht mit dem kleinsten Unter "
+                                + unter.shortName() + " ein: mit einem Unter geht man nicht unter",
+                        true));
+    }
+
+    private Optional<MoveExplanation> chooseRanggleicheDiscard(GenericFollow follow) {
+        if (!follow.teammateWinning() && !follow.winningMoves().isEmpty()) {
+            return Optional.empty();
+        }
+        Card lowestSameRank = chooseLowestRanggleicheCard(follow.legalMoves(), follow.contract());
+        if (lowestSameRank == null) {
+            return Optional.empty();
+        }
+        return Optional.of(new MoveExplanation(follow.player(), lowestSameRank, follow.requirement(),
+                "Gibt ranggleiche Fehlfarbe von unten zu: " + lowestSameRank.shortName()
+                        + "; kleinere Karten gleicher Rangreihe werden signalklar zurückgehalten",
+                true));
+    }
+
+    private Optional<MoveExplanation> chooseSmallestDiscard(GenericFollow follow) {
+        if (!follow.teammateWinning() && !follow.winningMoves().isEmpty()) {
+            return Optional.empty();
+        }
+        Card discard = follow.legalMoves().stream()
+                .min(Comparator.comparingInt(Card::points))
+                .orElse(follow.legalMoves().get(0));
+        String reason = follow.teammateWinning()
+                ? "Teammitglied führt -> legt die kleinste Karte"
+                : "Kann den Stich nicht übernehmen -> legt die kleinste Karte";
+        return Optional.of(new MoveExplanation(follow.player(), discard, follow.requirement(), reason, true));
+    }
+
+    private Optional<MoveExplanation> chooseCheapestWinner(GenericFollow follow) {
+        GameContract contract = follow.contract();
+        return follow.winningMoves().stream()
                 .min(Comparator.comparingInt(Card::points)
                         .thenComparingInt(card -> contract.isTrump(card, rules)
                                 ? contract.getTrumpStrength(card)
                                 : contract.getSuitStrength(card)))
-                .orElseThrow();
-        return new MoveExplanation(player, cheapestWinner, requirement,
-                "Übernimmt den Stich mit der günstigsten Gewinnkarte " + cheapestWinner.shortName(), true);
+                .map(cheapestWinner -> new MoveExplanation(follow.player(), cheapestWinner, follow.requirement(),
+                        "Übernimmt den Stich mit der günstigsten Gewinnkarte " + cheapestWinner.shortName(), true));
     }
+
 
     private int sideSuitLength(Player player, Card card, GameContract contract) {
         return (int) player.hand().stream()
@@ -437,48 +552,173 @@ public class SimpleBot {
                 && contract.getSuitStrength(card) >= 5 ? 1.0 : 0.0));
         }
 
-    private MoveExplanation chooseGenericLead(
+    private RuleBook<GenericLead> buildGenericLeadBook() {
+        return new RuleBook<>("AUSSPIEL_ALLEINSPIEL", List.of(
+                new RuleBook.Rule<>("AW3", "Wenz-Spieler ohne Gegentrumpf: Zehn vor König, König sofort nach, wenn die Sau wegbleibt",
+                        this::chooseZehnBeforeKoenig),
+                new RuleBook.Rule<>("N5", "Farbsolo-Spieler untertreibt mit sicherem Trumpf aus eigener Kartenkenntnis",
+                        this::chooseConcealedTrumpLead),
+                new RuleBook.Rule<>("AW1", "Wenz-Spieler zieht zuerst die höchsten Unter (N9)",
+                        lead -> chooseSoloistHighTrump(lead, true)),
+                new RuleBook.Rule<>("AS1", "Alleinspieler zieht Trümpfe von oben herunter",
+                        lead -> chooseSoloistHighTrump(lead, false)),
+                new RuleBook.Rule<>("AG7", "Wenz-Gegner ohne Unter spielt eine Sau an",
+                        lead -> Optional.ofNullable(chooseWenzDefenderSauLead(
+                                lead.player(), lead.legalMoves(), lead.contract(), lead.requirement()))),
+                new RuleBook.Rule<>("N4", "Gegner im Alleinspiel: langer Weg kurze Farbe, kurzer Weg lange Farbe",
+                        lead -> Optional.ofNullable(chooseDefenderSideSuitLead(lead.player(), lead.legalMoves(),
+                                lead.contract(), lead.requirement(), lead.memory()))),
+                new RuleBook.Rule<>("B0.Kleinste", "Sonst die kleinste Karte", lead -> {
+                    Card lowest = lead.legalMoves().stream()
+                            .min(Comparator.comparingInt(Card::points)
+                                    .thenComparingInt(lead.contract()::getSuitStrength))
+                            .orElse(lead.legalMoves().get(0));
+                    return Optional.of(new MoveExplanation(lead.player(), lowest, lead.requirement(),
+                            "Eröffnet mit kleiner Karte " + lowest.shortName(), true));
+                })));
+    }
+
+    private Optional<Card> highestLegalTrump(GenericLead lead) {
+        if (lead.contract().gameType() == GameType.BETTEL || !lead.player().equals(lead.contract().caller())) {
+            return Optional.empty();
+        }
+        return lead.legalMoves().stream()
+                .filter(card -> lead.contract().isTrump(card, rules))
+                .max(Comparator.comparingInt(lead.contract()::getTrumpStrength));
+    }
+
+    private Optional<MoveExplanation> chooseSoloistHighTrump(GenericLead lead, boolean wenz) {
+        if ((lead.contract().gameType() == GameType.WENZ) != wenz) {
+            return Optional.empty();
+        }
+        return highestLegalTrump(lead).map(highestTrump -> new MoveExplanation(
+                lead.player(), highestTrump, lead.requirement(),
+                "Soloist zieht den höchsten Trumpf " + highestTrump.shortName(), true));
+    }
+
+    private Optional<MoveExplanation> chooseConcealedTrumpLead(GenericLead lead) {
+        if (lead.memory() == null || lead.contract().gameType() != GameType.FARBSOLO) {
+            return Optional.empty();
+        }
+        Optional<Card> highest = highestLegalTrump(lead);
+        if (highest.isEmpty()) {
+            return Optional.empty();
+        }
+        MoveExplanation controlled = chooseControlledTrumpLead(lead.player(), lead.legalMoves(), lead.contract(),
+                lead.requirement(), lead.memory(), highest.get());
+        return controlled.card().equals(highest.get()) ? Optional.empty() : Optional.of(controlled);
+    }
+
+    private Optional<MoveExplanation> chooseZehnBeforeKoenig(GenericLead lead) {
+        GameContract contract = lead.contract();
+        Player player = lead.player();
+        if (contract.gameType() != GameType.WENZ || !player.equals(contract.caller()) || lead.memory() == null) {
+            return Optional.empty();
+        }
+        GameMemory memory = lead.memory();
+        boolean opponentTrumpOutstanding = java.util.Arrays.stream(Suit.values())
+                .flatMap(suit -> java.util.Arrays.stream(Rank.values()).map(rank -> new Card(suit, rank)))
+                .anyMatch(card -> contract.isTrump(card, rules) && !memory.isCardPlayed(card)
+                        && !player.hasCard(card));
+        if (opponentTrumpOutstanding) {
+            return Optional.empty();
+        }
+        Optional<MoveExplanation> nachspiel = koenigNachDurchgelassenerZehn(lead);
+        if (nachspiel.isPresent()) {
+            return nachspiel;
+        }
+        // User decision 21.12.2026: of several Zehn-König suits, the one with the most Luschen still out.
+        return java.util.Arrays.stream(Suit.values())
+                .filter(suit -> lead.legalMoves().contains(new Card(suit, Rank.ZEHN))
+                        && player.hasCard(new Card(suit, Rank.KOENIG))
+                        && luschenBeiGegnern(suit, player, memory) > 0)
+                .max(Comparator.<Suit>comparingLong(suit -> luschenBeiGegnern(suit, player, memory))
+                        .thenComparing(Comparator.reverseOrder()))
+                .map(suit -> new MoveExplanation(player, new Card(suit, Rank.ZEHN), lead.requirement(),
+                        "Kein Gegner hat noch Trumpf; die Zehn-König-Kombination in " + suit.displayName()
+                                + " wird mit der Zehn aufgelöst, solange noch Luschen der Farbe im Spiel sind",
+                        true));
+    }
+
+    private long luschenBeiGegnern(Suit suit, Player player, GameMemory memory) {
+        return List.of(Rank.NEUN, Rank.ACHT, Rank.SIEBEN).stream()
+                .map(rank -> new Card(suit, rank))
+                .filter(card -> !memory.isCardPlayed(card) && !player.hasCard(card))
+                .count();
+    }
+
+    /** DI 4.16: the Sau stayed away from the led Zehn, so the König of that suit follows at once. */
+    private Optional<MoveExplanation> koenigNachDurchgelassenerZehn(GenericLead lead) {
+        Player player = lead.player();
+        List<Trick> won = player.wonTricks();
+        if (won.isEmpty()) {
+            return Optional.empty();
+        }
+        Trick last = won.get(won.size() - 1);
+        Card led = last.leadCard();
+        Card koenig = new Card(led.suit(), Rank.KOENIG);
+        Card sau = new Card(led.suit(), Rank.SAU);
+        if (!player.equals(last.leader()) || led.rank() != Rank.ZEHN || !lead.legalMoves().contains(koenig)
+                || lead.memory().isCardPlayed(sau) || player.hasCard(sau)) {
+            return Optional.empty();
+        }
+        return Optional.of(new MoveExplanation(player, koenig, lead.requirement(),
+                "Die " + led.suit().displayName() + "-Sau ist bei der Zehn weggeblieben; der König wird sofort "
+                        + "nachgespielt, bevor sich Gegner in der Farbe frei machen", true));
+    }
+
+
+    private MoveExplanation chooseWenzDefenderSauLead(
+            Player player,
+            List<Card> legalMoves,
+            GameContract contract,
+            String requirement
+    ) {
+        if (contract.gameType() != GameType.WENZ || player.equals(contract.caller())) {
+            return null;
+        }
+        boolean noUnter = player.hand().stream().noneMatch(card -> card.rank() == Rank.UNTER);
+        if (!noUnter) {
+            return null;
+        }
+        Card wenzSau = legalMoves.stream()
+                .filter(card -> !contract.isTrump(card, rules))
+                .filter(card -> card.rank() == Rank.SAU)
+                .min(Comparator.comparingInt(contract::getSuitStrength)
+                        .thenComparingInt(card -> -sideSuitLength(player, card, contract)))
+                .orElse(null);
+        if (wenzSau == null) {
+            return null;
+        }
+        return new MoveExplanation(player, wenzSau, requirement,
+                "Wenz-Gegenspieler hat keinen Unter und spielt eine Sau an: "
+                        + wenzSau.shortName() + "; zeigt Stärke und versucht einen Stich",
+                true);
+    }
+
+    private MoveExplanation chooseDefenderSideSuitLead(
             Player player,
             List<Card> legalMoves,
             GameContract contract,
             String requirement,
             GameMemory memory
     ) {
-        if (contract.gameType() != GameType.BETTEL && player.equals(contract.caller())) {
-            Card highestTrump = legalMoves.stream()
-                    .filter(card -> contract.isTrump(card, rules))
-                    .max(Comparator.comparingInt(contract::getTrumpStrength))
-                    .orElse(null);
-            if (highestTrump != null) {
-                if (memory != null && contract.gameType() == GameType.FARBSOLO) {
-                    return chooseControlledTrumpLead(player, legalMoves, contract, requirement, memory, highestTrump);
-                }
-                return new MoveExplanation(player, highestTrump, requirement,
-                        "Soloist zieht den höchsten Trumpf " + highestTrump.shortName(), true);
-            }
+        if (player.equals(contract.caller())
+                || !List.of(GameType.FARBSOLO, GameType.FARBWENZ, GameType.WENZ, GameType.GEIER)
+                        .contains(contract.gameType())) {
+            return null;
         }
-
-        if (!player.equals(contract.caller()) && switch (contract.gameType()) {
-            case FARBSOLO, FARBWENZ, WENZ, GEIER -> true;
-            default -> false;
-        }) {
-            Card sideSuitLead = legalMoves.stream()
-                    .filter(card -> !contract.isTrump(card, rules))
-                    .min(Comparator.comparingInt((Card card) -> leadLengthPreference(player, card, contract, memory))
-                        .thenComparingInt(Card::points).thenComparingInt(contract::getSuitStrength))
-                    .orElse(null);
-            if (sideSuitLead != null) {
-                return new MoveExplanation(player, sideSuitLead, requirement,
-                        "Verteidigung eröffnet mit niedriger Fehlfarbe " + sideSuitLead.shortName(), true);
-            }
-        }
-
-        Card lowest = legalMoves.stream()
-                .min(Comparator.comparingInt(Card::points)
+        Card sideSuitLead = legalMoves.stream()
+                .filter(card -> !contract.isTrump(card, rules))
+                .min(Comparator.comparingInt((Card card) -> leadLengthPreference(player, card, contract, memory))
+                        .thenComparingInt(Card::points)
                         .thenComparingInt(contract::getSuitStrength))
-                .orElse(legalMoves.get(0));
-        return new MoveExplanation(player, lowest, requirement,
-                "Eröffnet mit kleiner Karte " + lowest.shortName(), true);
+                .orElse(null);
+        if (sideSuitLead == null) {
+            return null;
+        }
+        return new MoveExplanation(player, sideSuitLead, requirement,
+                "Verteidigung eröffnet mit niedriger Fehlfarbe " + sideSuitLead.shortName(), true);
     }
 
     private int leadLengthPreference(Player player, Card card, GameContract contract, GameMemory memory) {
@@ -625,7 +865,7 @@ public class SimpleBot {
                     + "), da Teampartner " + currentBest.player().name() + " führt"
                 : "Legt zu (" + highestPoints.shortName() + "), Teampartner "
                     + currentBest.player().name() + " hat den Stich";
-            return new MoveExplanation(player, highestPoints, ruleRequirement, action, true);
+            return RuleBook.tag("N3", new MoveExplanation(player, highestPoints, ruleRequirement, action, true));
             }
 
             private MoveExplanation chooseThresholdSmear(
@@ -646,7 +886,8 @@ public class SimpleBot {
             String explanation = String.format(
                 "GEWINNSCHWELLE ERREICHT! Team hat bisher %d Augen + %d im Stich + %d Augen (%s) = %d Augen (>= 61) -> Sieg sofort gesichert! ('Erst gewinnen, dann nachdenken')",
                 teamAugen, trickAugen, thresholdWinnerCard.points(), thresholdWinnerCard.shortName(), finalPoints);
-            return new MoveExplanation(player, thresholdWinnerCard, ruleRequirement, explanation, true);
+            return RuleBook.tag("N14", new MoveExplanation(
+                player, thresholdWinnerCard, ruleRequirement, explanation, true));
             }
 
             private MoveExplanation chooseSafeDiscard(
@@ -662,7 +903,8 @@ public class SimpleBot {
                     + cheapestSafeCard.shortName() + " ab"
                 : "Stich nicht garantiert sicher (Gegner sitzen noch dahinter) -> Schont hohe Punkte und legt "
                     + cheapestSafeCard.shortName() + " zu";
-            return new MoveExplanation(player, cheapestSafeCard, ruleRequirement, reason, true);
+            return RuleBook.tag(SMALLEST_CARD, new MoveExplanation(
+                player, cheapestSafeCard, ruleRequirement, reason, true));
             }
 
             private MoveExplanation chooseSafeSmear(
@@ -675,7 +917,7 @@ public class SimpleBot {
                     + ") auf sicheren Stich von Teampartner " + currentBest.player().name()
                 : "Legt zu (" + bestSmear.shortName() + "), Teampartner "
                     + currentBest.player().name() + " hat den Stich sicher";
-            return new MoveExplanation(player, bestSmear, ruleRequirement, explanation, true);
+            return RuleBook.tag("N3", new MoveExplanation(player, bestSmear, ruleRequirement, explanation, true));
             }
 
             private MoveExplanation chooseOpponentWinningFollow(
@@ -700,7 +942,8 @@ public class SimpleBot {
                     + currentBest.player().name() + " abzuluchsen"
                 : "Übersticht " + currentBest.player().name() + " mit höherer Karte "
                     + cheapestWinner.shortName();
-            return new MoveExplanation(player, cheapestWinner, ruleRequirement, action, true);
+            return RuleBook.tag("B5.Stechen", new MoveExplanation(
+                player, cheapestWinner, ruleRequirement, action, true));
             }
 
             private MoveExplanation chooseOpponentDiscard(
@@ -709,18 +952,18 @@ public class SimpleBot {
             if (useMemoryEngine) {
                 Card tacticalDiscard = findTacticalFreispielenDiscard(player, legalMoves, contract, rules);
                 if (tacticalDiscard != null) {
-                return new MoveExplanation(player, tacticalDiscard, ruleRequirement,
+                return RuleBook.tag("B8.Freispielen", new MoveExplanation(player, tacticalDiscard, ruleRequirement,
                     "Kann Stich nicht übernehmen -> wirft einzelne " + tacticalDiscard.shortName()
                         + " ab, um sich in " + tacticalDiscard.suit().displayName()
-                        + " freizuspielen (künftig stechen!)", true);
+                        + " freizuspielen (künftig stechen!)", true));
                 }
             }
             Card cheapestDiscard = legalMoves.stream()
                 .min(Comparator.comparingInt(Card::points))
                 .orElse(legalMoves.get(0));
-            return new MoveExplanation(player, cheapestDiscard, ruleRequirement,
+            return RuleBook.tag(SMALLEST_CARD, new MoveExplanation(player, cheapestDiscard, ruleRequirement,
                 "Kann Stich nicht übernehmen -> gibt kleine Karte " + cheapestDiscard.shortName()
-                    + " ab (keine Augen an Gegner)", true);
+                    + " ab (keine Augen an Gegner)", true));
     }
 
     private MoveExplanation chooseConservativeFollowMove(
@@ -733,9 +976,9 @@ public class SimpleBot {
                 .filter(c -> !c.equals(contract.calledSau()))
                 .min(Comparator.comparingInt(Card::points))
                 .orElse(legalMoves.get(0));
-        return new MoveExplanation(player, cheapestCard, ruleRequirement,
+        return RuleBook.tag("RS14", new MoveExplanation(player, cheapestCard, ruleRequirement,
                 "Nachhand-Spieler unbekannt -> schont Augen und vermeidet riskantes Schmieren mit "
-                        + cheapestCard.shortName(), true);
+                        + cheapestCard.shortName(), true));
     }
 
     /**
@@ -841,5 +1084,26 @@ public class SimpleBot {
         boolean p1IsCallerTeam = p1.equals(contract.caller()) || p1.equals(partner);
         boolean p2IsCallerTeam = p2.equals(contract.caller()) || p2.equals(partner);
         return p1IsCallerTeam == p2IsCallerTeam;
+    }
+
+    private Card chooseLowestRanggleicheCard(List<Card> legalMoves, GameContract contract) {
+        List<Rank> lowRankGroup = List.of(Rank.NEUN, Rank.ACHT, Rank.SIEBEN);
+        for (Card card : legalMoves) {
+            if (contract.isTrump(card, rules)) {
+                continue;
+            }
+            long groupCount = legalMoves.stream()
+                    .filter(candidate -> candidate.suit() == card.suit())
+                    .filter(candidate -> lowRankGroup.contains(candidate.rank()))
+                    .count();
+            if (groupCount >= 2) {
+                return legalMoves.stream()
+                        .filter(candidate -> candidate.suit() == card.suit())
+                        .filter(candidate -> lowRankGroup.contains(candidate.rank()))
+                        .min(Comparator.comparingInt(candidate -> candidate.rank().ordinal()))
+                        .orElse(null);
+            }
+        }
+        return null;
     }
 }

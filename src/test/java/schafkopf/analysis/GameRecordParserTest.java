@@ -46,6 +46,29 @@ class GameRecordParserTest {
     }
 
     @Test
+    void farbwenzToutSurvivesParsingAndBinding() {
+        List<Player> players = List.of(new Player("1", "Sepp"), new Player("2", "Hans"),
+                new Player("3", "Franz"), new Player("4", "Du"));
+        GameRecord.ContractSpec spec = new GameRecord.ContractSpec(GameType.FARBWENZ, 0, Suit.GRAS, true);
+
+        assertTrue(spec.bind(players).isTout());
+        assertEquals(spec, GameRecord.ContractSpec.of(spec.bind(players), players));
+
+        List<Player> bots = List.of(new Player("1", "Sepp"), new Player("2", "Hans"),
+                new Player("3", "Franz"), new Player("4", "Du"));
+        SchafkopfGame game = new SchafkopfGame(bots, rules, new SimpleBot(rules, true, PolicyGenome.baseline()),
+                SchafkopfConfig.defaults());
+        game.setLogger(null);
+        game.dealRandom(3L);
+        game.setupContract(spec.bind(bots));
+        game.playFullGame(bots.get(0));
+        GameRecord played = GameRecord.from(game);
+
+        assertTrue(played.contract().tout());
+        assertEquals(played, GameRecordParser.parse(played.toText()));
+    }
+
+    @Test
     void acceptsCommonSpellingsAndComments() {
         String text = botGame(4711L).toText()
                 .replace("Schellen-", "Schelln-")

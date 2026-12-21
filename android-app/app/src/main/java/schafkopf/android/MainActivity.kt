@@ -308,6 +308,8 @@ private fun GameScreen(genome: PolicyGenome, store: ScoreStore, share: (String) 
     var scores by remember { mutableStateOf(store.scores()) }
     var outcome by remember { mutableStateOf<GameSession.Outcome?>(null) }
     var finishedRecord by remember { mutableStateOf<GameRecord?>(null) }
+    var finishedBidNotes by remember { mutableStateOf<List<String>>(emptyList()) }
+    var reviewBidNotes by remember { mutableStateOf<List<String>>(emptyList()) }
     var settled by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     var visibleBidMessage by remember { mutableStateOf<GameSession.BidMessage?>(null) }
@@ -321,6 +323,7 @@ private fun GameScreen(genome: PolicyGenome, store: ScoreStore, share: (String) 
         mutableStateOf(if (restored.failed) "Die gespeicherte Partie konnte nicht geladen werden." else null)
     }
     var reviews by remember { mutableStateOf<List<PostGameAnalyzer.GameReview>>(emptyList()) }
+    var bidReview by remember { mutableStateOf<PostGameAnalyzer.BidReview?>(null) }
     var reviewRecord by remember { mutableStateOf<GameRecord?>(null) }
     var learningEntries by remember { mutableStateOf(store.learningEntries()) }
     var learningJournalOpen by remember { mutableStateOf(false) }
@@ -397,6 +400,7 @@ private fun GameScreen(genome: PolicyGenome, store: ScoreStore, share: (String) 
         bidMessageIndex = 0
         outcome = null
         finishedRecord = null
+        finishedBidNotes = emptyList()
         settled = false
         if (GameSession.cutterSeat(vorhandSeat) == 3) {
             awaitingCut = true
@@ -422,21 +426,24 @@ private fun GameScreen(genome: PolicyGenome, store: ScoreStore, share: (String) 
         }
     }
 
-    fun runReview(record: GameRecord) {
+    fun runReview(record: GameRecord, bidNotes: List<String> = emptyList()) {
         busy = "Nachkarteln läuft …"
         scope.launch {
             val result = withContext(Dispatchers.Default) {
                 runCatching {
                     val rules = RuleEngine()
-                    PostGameAnalyzer(rules, SimpleBot(rules, true, genome), REVIEW_SAMPLES)
-                        .reviewAll(record, System.nanoTime())
+                    val analyzer = PostGameAnalyzer(rules, SimpleBot(rules, true, genome), REVIEW_SAMPLES)
+                    val seed = System.nanoTime()
+                    analyzer.reviewBid(record, seed) to analyzer.reviewAll(record, seed)
                 }
             }
             busy = null
-            result.onSuccess {
-                reviews = it
+            result.onSuccess { (bid, seatReviews) ->
+                bidReview = bid
+                reviewBidNotes = bidNotes
+                reviews = seatReviews
                 reviewRecord = record
-                val proposals = PostGameAnalyzer.learningProposals(it, record)
+                val proposals = PostGameAnalyzer.learningProposals(seatReviews, record)
                 if (proposals.isNotEmpty()) {
                     val journalProposals = proposals.map { proposal ->
                         LearningJournalEntry.Proposal(
@@ -545,6 +552,7 @@ private fun GameScreen(genome: PolicyGenome, store: ScoreStore, share: (String) 
             store.settle(gameId, result.seatPoints())
             scores = store.scores()
             finishedRecord = runCatching { GameRecord.from(finishedSession.finishedGame()) }.getOrNull()
+            finishedBidNotes = finishedSession.bidReports()
             outcome = result
             settled = true
         }
@@ -639,7 +647,7 @@ private fun GameScreen(genome: PolicyGenome, store: ScoreStore, share: (String) 
                             onClick = { menuOpen = false; importOpen = true })
                         finishedRecord?.let { record ->
                             DropdownMenuItem(text = { Text("Letzte Partie nachkarteln") },
-                                onClick = { menuOpen = false; runReview(record) })
+                                onClick = { menuOpen = false; runReview(record, finishedBidNotes) })
                             DropdownMenuItem(text = { Text("Letzte Partie teilen") },
                                 onClick = { menuOpen = false; share(record.toText()) })
                         }
@@ -821,7 +829,7 @@ private fun GameScreen(genome: PolicyGenome, store: ScoreStore, share: (String) 
     outcome?.let { result ->
         ResultDialog(result, scores,
             canReview = finishedRecord != null,
-            onReview = { finishedRecord?.let { runReview(it) } },
+            onReview = { finishedRecord?.let { runReview(it, finishedBidNotes) } },
             onNext = { newDeal() })
     }
 
@@ -835,12 +843,17 @@ private fun GameScreen(genome: PolicyGenome, store: ScoreStore, share: (String) 
     if (reviews.isNotEmpty()) {
         ReviewScreen(
             reviews = reviews,
+            bidReview = bidReview,
+            bidNotes = reviewBidNotes,
             proposalCount = reviewRecord?.let { PostGameAnalyzer.learningProposals(reviews, it).size } ?: 0,
             onClose = { reviews = emptyList() },
             onShare = {
                 val recordText = reviewRecord?.toText().orEmpty()
+                val bidReport = bidReview?.let { PostGameAnalyzer.report(it) }.orEmpty()
+                val botNotes = if (reviewBidNotes.isEmpty()) "" else
+                    "SO HABEN DIE BOTS VOR DER ANSAGE GERECHNET\n" + reviewBidNotes.joinToString("\n") + "\n"
                 val reports = reviews.joinToString("\n") { PostGameAnalyzer.report(it) }
-                share("$recordText\n$reports")
+                share("$recordText\n$bidReport\n$botNotes\n$reports")
             },
             onTryAlternative = { decision, card ->
                 reviewRecord?.let { runCounterfactual(it, decision.playIndex(), card) }

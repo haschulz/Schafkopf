@@ -517,7 +517,7 @@ public class SchafkopfGame {
         boolean specialScoring = contract.gameType() == GameType.BETTEL
             || contract.gameType() == GameType.RAMSCH;
         boolean isSchneider = !specialScoring && !contract.isTout()
-                && ((callerWon && defenderPoints <= 30) || (!callerWon && callerPoints <= 30));
+                && ((callerWon && defenderPoints < 30) || (!callerWon && callerPoints <= 30));
         boolean isSchwarz = !specialScoring && schwarzResult(callerWon, callerTricks, defenderTricks);
 
         StringBuilder sb = new StringBuilder();
@@ -570,7 +570,7 @@ public class SchafkopfGame {
         } else if (callerWon) {
             sb.append("ERGEBNIS: Partei 1 GEWINNT!");
             if (isSchwarz) sb.append(" (SCHWARZ - Partei 2 ohne Stich!)");
-            else if (isSchneider) sb.append(" (SCHNEIDER - Partei 2 <= 30 Augen!)");
+            else if (isSchneider) sb.append(" (SCHNEIDER - Partei 2 unter 30 Augen!)");
         } else {
             sb.append("ERGEBNIS: Partei 2 GEWINNT!");
             if (isSchwarz) sb.append(" (SCHWARZ - Partei 1 ohne Stich!)");

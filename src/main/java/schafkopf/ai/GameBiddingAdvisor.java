@@ -45,24 +45,64 @@ public final class GameBiddingAdvisor {
         return lastAnalysis;
     }
 
+    /** Worlds played out per bot bid; one reviewed decision in the Nachkarteln uses the same number on the Pixel. */
+    public static final int BID_WORLDS = 60;
+
+    /**
+     * First round: the game the bot has in mind when it says Dad or Auch, or null for Weiter.
+     * After an earlier Dad a Sauspiel no longer counts (spielansage.md, Ablauf 2).
+     */
+    public ContractRecommendation firstRound(Player player, Set<GameType> allowedGameTypes,
+                                             DecisionInformation information, boolean earlierPlayerWantsToPlay) {
+        Set<GameType> types = new java.util.HashSet<>(allowedGameTypes);
+        if (earlierPlayerWantsToPlay) {
+            types.remove(GameType.RUFSPIEL);
+        }
+        return secondRound(player, types, information, null);
+    }
+
+    /**
+     * Second round: the best game by expected return above zero among those the minimum hands allow at this
+     * seat and that outrank the standing bid; null means withdraw. Only the rank of the standing bid is used.
+     */
+    public ContractRecommendation secondRound(Player player, Set<GameType> allowedGameTypes,
+                                              DecisionInformation information, GameContract standingBid) {
+        boolean vorhand = information.observerSeat() == information.leaderSeat();
+        return recommendWithAnalysis(player, allowedGameTypes, information, standingBid, BID_WORLDS,
+                contract -> Blatteinstufung.vertretbar(contract, vorhand));
+    }
+
     public ContractRecommendation recommendWithAnalysis(
             Player player, Set<GameType> allowedGameTypes, DecisionInformation information,
             GameContract standingBid, int samples
     ) {
+        return recommendWithAnalysis(player, allowedGameTypes, information, standingBid, samples, contract -> true);
+    }
+
+    /** Only contracts accepted by {@code candidateFilter} are played out and can be recommended. */
+    public ContractRecommendation recommendWithAnalysis(
+            Player player, Set<GameType> allowedGameTypes, DecisionInformation information,
+            GameContract standingBid, int samples, java.util.function.Predicate<GameContract> candidateFilter
+    ) {
         if (!player.hand().equals(information.hand()) || !information.publicPlays().isEmpty()) {
             throw new IllegalArgumentException("Bidding information must describe the acting player's full hand");
         }
-        List<GameContract> contracts = analyticalContracts(player, allowedGameTypes, standingBid);
+        var biddingRules = new schafkopf.rules.GameBiddingRules();
+        // Higher games first: on equal expectation the higher game wins (user decision 21.12.2026).
+        List<GameContract> contracts = analyticalContracts(player, allowedGameTypes, standingBid).stream()
+                .filter(candidateFilter)
+                .sorted(Comparator.<GameContract>comparingInt(biddingRules::rank).reversed())
+                .toList();
         if (contracts.isEmpty()) {
             lastAnalysis = null;
             return null;
         }
         List<schafkopf.analysis.GameRecord.ContractSpec> specs = contracts.stream()
                 .map(contract -> specFor(contract, information.observerSeat())).toList();
-        var current = standingBid == null ? null : specFor(standingBid,
-                Integer.parseInt(standingBid.caller().id()) - 1);
-        lastAnalysis = new DecisionAnalysis(DecisionAnalysis.opponentPool()).contracts(
-                information, specs, current, samples, information.seed());
+        // The pool's policies differ only in genome weights, which no longer decide a card: one is enough.
+        // The standing bid's suit is not public, so its game is not played out: Weiter counts as 0 ct.
+        lastAnalysis = toutOnlyWithClearAdvantage(new DecisionAnalysis(DecisionAnalysis.opponentPool().subList(0, 1))
+                .contracts(information, specs, null, samples, information.seed()));
         Map<String, Double> scores = new LinkedHashMap<>();
         Map<String, Map<String, Double>> features = new LinkedHashMap<>();
         lastAnalysis.alternatives().forEach((action, estimate) -> {
@@ -82,6 +122,24 @@ public final class GameBiddingAdvisor {
             }
         }
         return null;
+    }
+
+    /**
+     * User decision 21.12.2026: no source gives a minimum hand for a Tout, so it is announced only if its
+     * expected return beats the best alternative by more than two standard errors.
+     */
+    private static DecisionAnalysis.Report toutOnlyWithClearAdvantage(DecisionAnalysis.Report report) {
+        DecisionAnalysis.Estimate chosen = report.alternatives().get(report.selectedAction());
+        if (!chosen.action().endsWith(":TOUT")) {
+            return report;
+        }
+        DecisionAnalysis.Estimate plain = report.alternatives().values().stream()
+                .filter(estimate -> !estimate.action().endsWith(":TOUT"))
+                .reduce((best, next) -> next.expectedReturnCents() > best.expectedReturnCents() ? next : best)
+                .orElseThrow();
+        boolean clear = chosen.expectedReturnCents() - 2 * chosen.returnStandardErrorCents()
+                > plain.expectedReturnCents();
+        return clear ? report : report.withSelection(plain.action());
     }
 
     private List<GameContract> analyticalContracts(Player player, Set<GameType> allowed, GameContract standingBid) {

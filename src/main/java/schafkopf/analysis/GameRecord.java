@@ -59,7 +59,7 @@ public record GameRecord(
                 case RUFSPIEL -> new RufspielContract(caller, suit);
                 case FARBSOLO -> new SoloContract(caller, suit, tout);
                 case WENZ -> new WenzContract(caller, tout);
-                case FARBWENZ -> new WenzContract(caller, suit);
+                case FARBWENZ -> new WenzContract(caller, suit, tout);
                 case GEIER -> new GeierContract(caller);
                 case BETTEL -> new BettelContract(caller);
                 default -> throw new IllegalArgumentException("Nicht unterstützte Spielart: " + type);

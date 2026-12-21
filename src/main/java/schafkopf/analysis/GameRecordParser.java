@@ -103,7 +103,7 @@ public final class GameRecordParser {
                     requireSuit(suit, lineNumber), tout);
             case "wenz" -> new GameRecord.ContractSpec(GameType.WENZ, caller, null, tout);
             case "farbwenz" -> new GameRecord.ContractSpec(GameType.FARBWENZ, caller,
-                    requireSuit(suit, lineNumber), false);
+                    requireSuit(suit, lineNumber), tout);
             case "geier" -> new GameRecord.ContractSpec(GameType.GEIER, caller, null, false);
             case "bettel" -> new GameRecord.ContractSpec(GameType.BETTEL, caller, null, false);
             default -> throw error(lineNumber, "Unbekannte Spielart '" + words[1] + "'");

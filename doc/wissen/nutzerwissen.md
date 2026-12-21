@@ -19,7 +19,7 @@ Zusammengetragen am 19. Dezember 2026 aus den Schafkopf-Sitzungen vom 31. Oktobe
 | ID | Regel | Datum |
 | --- | --- | --- |
 | N1 | Spieler spielt Trumpf, Nichtspieler spielt Farbe. | 1.11., 20.11. |
-| N2 | Der Spieler sucht die Ruf-Sau nicht selbst. Das ist eine Faustregel, keine feste Regel (am 19.12. bestätigt; das Verbot im Code entfällt mit Schritt 3 im Plan). | 1.11., 19.12. |
+| N2 | Der Spieler sucht die Ruf-Sau nicht selbst. Das ist eine Faustregel, keine feste Regel (am 19.12. bestätigt; das Verbot im Code ist am 21.12. entfallen, der Bot hält die Regel als RS5 ein). | 1.11., 19.12. |
 | N3 | Schmieren, wenn der Stich sicher der eigenen Partei gehört; bevorzugt einen kurzen Zehner (Zehner aus einer Farbe mit wenigen Karten). | 20.11. |
 | N4 | Gegen ein Alleinspiel: Sitzt der Spieler direkt hinter mir, spiele ich eine lange Farbe; sitzt er an letzter Position, eine kurze Farbe. | 20.11. |
 | N5 | Informationsvorteil nutzen und untertreiben: Im Solo mit Eichel-Ober und Gras-Ober den Gras-Ober anspielen. Der Stich ist sicher, die Gegner vermuten den Eichel-Ober beim Partner und schmieren. | 18.11., 20.11. |
@@ -51,6 +51,24 @@ Entscheidung vom 19.12.2026 für die Lage ohne Suchkarte: Dillig 3.4 gilt vor N8
 - Wie oft gedoppelt wurde und wie hoch der Stock steht, gehört in die Entscheidung: Bei dreifachem Doppeln und vierfachem Stock ist auch ein kleines Sauspiel teuer (15.11.).
 - Klopfen: Zwei Ober, ein Unter und die Eichel-Sau auf den ersten vier Karten sind ein Ja (17.11.).
 - Für Hans' Eichel-Solo vom 17.11. gilt: Die Analyse muss zeigen, dass der Gegner mit diesem Blatt bis zu 117 Augen machen kann.
+
+Entscheidungen vom 21.12.2026 zu den Mindestblättern in [blattbewertung.md](blattbewertung.md); der Nutzer hat die jeweils vorsichtigere Lesart bestätigt:
+
+- Sauspiel mit vier Trümpfen (SL 3): „zwei Sauen“ heißt zwei Fehl-Sauen.
+- Solo mit sechs Trümpfen (SL 7): „drei Ober und eine Sau“ heißt eine Fehl-Sau.
+- Wenz (SL 5): Spannen wie „1–2 Stiche“ zählen mit dem oberen Wert. „Null bis einer“ bei zwei Untern mit Eichel-Unter zählt als ein Trumpfstich der Gegner. Eine blanke Sau und Sau mit Zehn zählen als kein Gegnerstich.
+- Farbwenz mit fünf Trümpfen: „sichere Farbkarten“ heißt wie bei sechs Trümpfen Sau und Zehn einer Farbe oder zwei Sauen.
+- Sind mehrere Spiele vertretbar, gilt der Vorrang Solo vor Wenz vor Farbwenz vor Sauspiel.
+- Maurer, Solide und Zocker sagen bis zur Einführung der Spielerprofile gleich an.
+- Ob ein Bot bei hohem Einsatz (viele Klopfer, hoher Stock) ein knappes Spiel eher lässt, „ist genau der Unterschied zwischen Zocker und Bremser“. Das ist eine Eigenschaft des Spielerprofils, keine allgemeine Regel.
+- Tout: nur bei klarem Vorteil gegenüber dem Spiel ohne Tout, nicht schon bei höherer mittlerer Auszahlung.
+
+„Alle Unter sind gefallen“ (21.12., zum Szenario `wenz-spieler-zehn-vor-koenig`): Gemeint sind alle Unter, die mir fehlen. Sepp sticht mit dem Eichel-Unter, dabei fällt der Schellen-Unter; Gras- und Herz-Unter hält er selbst. Kein anderer Spieler kann also noch einen Unter haben.
+
+Weitere Entscheidungen vom 21.12.2026 zum Kartenspiel:
+
+- AS4, „früh“ einstechen im Solo: so früh wie möglich, also bei der ersten freien Farbe. Nur dieses erste Mal sticht der Spieler nach AS4 mit dem kleinsten Unter ein; kommt später noch eine freie Farbe, entscheiden die übrigen Regeln.
+- AW3, mehrere Zehn-König-Kombinationen im Wenz: zuerst die Farbe, von der noch die meisten Luschen bei den Gegnern sind. Die Begründung aus Dillig 4.16, die der Nutzer dazu zitiert hat, steht bei AW3 in [faustregeln.md](faustregeln.md).
 
 ## Nachkarteln und Lernen
 

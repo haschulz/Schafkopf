@@ -47,6 +47,7 @@ public class SchafkopfApp {
             RuleEngine rules = new RuleEngine();
             SimpleBot bot = new SimpleBot(rules, true, PolicyGenome.loadConfigured());
             PostGameAnalyzer analyzer = new PostGameAnalyzer(rules, bot, samples);
+            System.out.println(PostGameAnalyzer.report(analyzer.reviewBid(record, 1L)));
             System.out.println(PostGameAnalyzer.report(analyzer.review(record, seat, 1L)));
         } catch (java.io.IOException | IllegalArgumentException invalid) {
             System.out.println("Partie konnte nicht gelesen werden: " + invalid.getMessage());
@@ -78,6 +79,7 @@ public class SchafkopfApp {
         }
         System.out.println();
         PostGameAnalyzer analyzer = new PostGameAnalyzer(rules, bot, samples);
+        System.out.println(PostGameAnalyzer.report(analyzer.reviewBid(record, dealSeed)));
         System.out.println(PostGameAnalyzer.report(analyzer.review(record, seat, dealSeed)));
     }
 

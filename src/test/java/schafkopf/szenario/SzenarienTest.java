@@ -5,7 +5,8 @@ import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.TestFactory;
 import schafkopf.ai.BeliefSampler;
-import schafkopf.ai.BiddingAdvisor;
+import schafkopf.ai.Blatteinstufung;
+import schafkopf.ai.DecisionAnalysis;
 import schafkopf.ai.DecisionInformation;
 import schafkopf.ai.GameBiddingAdvisor;
 import schafkopf.ai.SimpleBot;
@@ -14,11 +15,15 @@ import schafkopf.ai.policy.PolicyGenome;
 import schafkopf.analysis.GameRecord;
 import schafkopf.config.SchafkopfConfig;
 import schafkopf.model.Card;
+import schafkopf.model.GameContract;
 import schafkopf.model.GameType;
 import schafkopf.model.Personality;
 import schafkopf.model.Player;
 import schafkopf.model.Rank;
+import schafkopf.model.RufspielContract;
+import schafkopf.model.SoloContract;
 import schafkopf.model.Suit;
+import schafkopf.model.WenzContract;
 import schafkopf.rules.MoveExplanation;
 import schafkopf.rules.RuleEngine;
 import schafkopf.state.SchafkopfGame;
@@ -102,7 +107,7 @@ class SzenarienTest {
         }
         Ergebnis ergebnis = switch (szenario.one("art", "karte").toLowerCase(Locale.GERMAN)) {
             case "karte" -> karte(szenario);
-            case "ansage" -> ansage(szenario);
+            case "ansage", "verhandlung" -> ansage(szenario);
             case "klopfen" -> klopfen(szenario);
             default -> throw new IllegalArgumentException(szenario.name() + ": unbekannte art");
         };
@@ -158,33 +163,73 @@ class SzenarienTest {
         return new Ergebnis(passed, String.join("; ", played));
     }
 
+    /**
+     * The bot's bid as in GameSession: first round (art ansage) or over a standing bid (art verhandlung).
+     * Without 'sitz' every possible seat must give an accepted answer; the bot types do not differ before step 10.
+     */
     private Ergebnis ansage(Szenario szenario) {
         String typ = szenario.one("typ", "solide").toUpperCase(Locale.GERMAN);
-        List<Personality> types = typ.equals("ALLE") ? List.of(Personality.values()) : List.of(Personality.valueOf(typ));
-        GameBiddingAdvisor advisor = new GameBiddingAdvisor(RULES, GENOME, ignored -> { }, ContractValueModel.empty());
-        List<String> actual = new ArrayList<>();
-        List<String> played = new ArrayList<>();
-        for (Personality type : types) {
-            var recommendation = advisor.recommend(player(szenario), type, BID_TYPES);
-            String call = recommendation == null ? "weiter" : switch (recommendation.contract().gameType()) {
-                case RUFSPIEL -> "sauspiel";
-                case FARBSOLO -> "solo";
-                case FARBWENZ -> "farbwenz";
-                default -> recommendation.contract().gameType().name().toLowerCase(Locale.ROOT);
-            };
-            actual.add(call);
-            played.add(type.name().toLowerCase(Locale.ROOT) + ": "
-                    + (recommendation == null ? "weiter" : recommendation.contract().displayName()));
+        if (!typ.equals("ALLE")) {
+            Personality.valueOf(typ);
         }
-        return new Ergebnis(matches(szenario, actual), String.join("; ", played));
+        String gebot = szenario.one("gebot", null);
+        boolean vorMirDad = gebot != null || szenario.one("vor-mir", "").equalsIgnoreCase("dad");
+        List<Integer> sitze = szenario.one("sitz", null) != null
+                ? List.of(Integer.parseInt(szenario.required("sitz")))
+                : vorMirDad ? List.of(2, 3, 4) : List.of(1, 2, 3, 4);
+        List<Player> players = DEFAULT_NAMES.stream().map(name -> new Player(name, name)).toList();
+        Player bot = players.get(0);
+        bot.setHand(new ArrayList<>(cards(szenario.required("hand"))));
+        GameBiddingAdvisor advisor = new GameBiddingAdvisor(RULES, GENOME, ignored -> { }, ContractValueModel.empty());
+        List<String> calls = new ArrayList<>();
+        List<String> played = new ArrayList<>();
+        for (int sitz : sitze) {
+            if (sitz < 1 || sitz > 4 || (vorMirDad && sitz == 1)) {
+                throw new IllegalArgumentException(szenario.name() + ": 'sitz' passt nicht zur Lage");
+            }
+            DecisionInformation information = new DecisionInformation(DEFAULT_NAMES, 0, bot.hand(), List.of(),
+                    null, (5 - sitz) % 4, SchafkopfConfig.defaults(), 1);
+            var ansage = gebot == null
+                    ? advisor.firstRound(bot, BID_TYPES, information, vorMirDad)
+                    : advisor.secondRound(bot, BID_TYPES, information, gebot(gebot, players.get(information.leaderSeat())));
+            String call = ansage == null ? (gebot == null ? "weiter" : "weg")
+                    : switch (ansage.contract().gameType()) {
+                        case RUFSPIEL -> "sauspiel";
+                        case FARBSOLO -> "solo";
+                        case FARBWENZ -> "farbwenz";
+                        default -> ansage.contract().gameType().name().toLowerCase(Locale.ROOT);
+                    };
+            calls.add(call);
+            String zahlen = advisor.lastAnalysis() == null || ansage == null ? "" : String.format(Locale.GERMAN,
+                    ", Gewinn %.0f %%, Ø %+.0f ct",
+                    100 * advisor.lastAnalysis().alternatives().get(advisor.lastAnalysis().selectedAction()).winProbability(),
+                    ansage.score());
+            played.add("Sitz " + sitz + ": " + (ansage == null ? call
+                    : DecisionAnalysis.actionLabel(advisor.lastAnalysis().selectedAction()) + zahlen));
+        }
+        String grund = String.join(" ", Blatteinstufung.staerkstesJeSpielart(bot.hand(), sitze.contains(1)).stream()
+                .map(value -> value.spielname() + ": " + value.text()).toList());
+        return new Ergebnis(matches(szenario, calls), String.join("; ", played) + " | Mindestblatt: " + grund);
+    }
+
+    /** A standing bid by the leader; only its rank matters, the bot does not know its suit. */
+    private static GameContract gebot(String text, Player caller) {
+        boolean tout = text.toLowerCase(Locale.GERMAN).endsWith("tout");
+        String spiel = text.toLowerCase(Locale.GERMAN).replace("-tout", "").replace(" tout", "").strip();
+        return switch (spiel) {
+            case "sauspiel" -> new RufspielContract(caller, Suit.EICHEL);
+            case "farbwenz" -> new WenzContract(caller, Suit.HERZ, tout);
+            case "wenz" -> new WenzContract(caller, tout);
+            case "solo" -> new SoloContract(caller, Suit.HERZ, tout);
+            default -> throw new IllegalArgumentException("Unbekanntes Gebot: " + text);
+        };
     }
 
     private Ergebnis klopfen(Szenario szenario) {
-        Player player = player(szenario);
-        boolean klopft = new BiddingAdvisor(RULES, GENOME, ignored -> { }, ContractValueModel.empty())
-                .shouldKlopfen(player, player.hand(), RULES);
-        String actual = klopft ? "ja" : "nein";
-        return new Ergebnis(matches(szenario, List.of(actual)), actual);
+        boolean vorhand = szenario.one("sitz", "2").strip().equals("1");
+        Blatteinstufung.Klopfen klopfen = Blatteinstufung.klopfen(cards(szenario.required("hand")), vorhand);
+        String actual = klopfen.klopft() ? "ja" : "nein";
+        return new Ergebnis(matches(szenario, List.of(actual)), actual + " " + klopfen.text());
     }
 
     private boolean matches(Szenario szenario, List<String> actual) {
@@ -192,12 +237,6 @@ class SzenarienTest {
         List<String> forbidden = szenario.list("nicht").stream().map(word -> word.toLowerCase(Locale.GERMAN)).toList();
         return actual.stream().allMatch(word ->
                 (expected.isEmpty() || expected.contains(word)) && !forbidden.contains(word));
-    }
-
-    private Player player(Szenario szenario) {
-        Player player = new Player("1", "Sepp");
-        player.setHand(new ArrayList<>(cards(szenario.required("hand"))));
-        return player;
     }
 
     private static List<Szenario> load() throws IOException {

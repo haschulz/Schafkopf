@@ -118,14 +118,7 @@ public class RuleEngine {
             boolean partnerMayRunUnder = isPartnerWithCalledSau && !calledSauPlayedBefore
                     && calledSuitCount >= 4;
             for (Card c : hand) {
-                // Rule check for caller: Caller may not lead the called suit before the Sau was played,
-                // UNLESS caller has >= 3 cards of the called suit or only cards of that suit left.
-                if (player.equals(contract.caller()) && !calledSauPlayedBefore && isNonTrumpSuit(c, contract.calledSuit())) {
-                    boolean onlySuitLeft = hand.stream().allMatch(card -> isNonTrumpSuit(card, contract.calledSuit()));
-                    if (calledSuitCount < 3 && !onlySuitLeft) {
-                        continue; // Cannot lead called suit yet!
-                    }
-                }
+                // The caller may lead the called suit: "the caller does not search" is only a rule of thumb (RS5/N2).
                 if (isPartnerWithCalledSau && !calledSauPlayedBefore
                         && isNonTrumpSuit(c, contract.calledSuit())
                         && !c.equals(contract.calledSau()) && !partnerMayRunUnder) {

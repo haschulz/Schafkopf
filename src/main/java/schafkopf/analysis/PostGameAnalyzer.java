@@ -1,5 +1,6 @@
 package schafkopf.analysis;
 
+import schafkopf.ai.Blatteinstufung;
 import schafkopf.ai.SimpleBot;
 import schafkopf.model.Card;
 import schafkopf.model.GameContract;
@@ -97,6 +98,52 @@ public final class PostGameAnalyzer {
 
     public record CounterfactualPlay(String playerName, Card card) {}
 
+    public enum BidVerdict {
+        VERTRETBAR("vertretbar"),
+        NICHT_VERTRETBAR("nach den Mindestblättern nicht vertretbar"),
+        OHNE_MASSSTAB("ohne Mindestblatt in den Quellen");
+
+        private final String label;
+
+        BidVerdict(String label) {
+            this.label = label;
+        }
+
+        public String label() {
+            return label;
+        }
+    }
+
+    /** What another seat could have announced by the minimum hands; null means "Weiter". */
+    public record SeatOption(int seat, String playerName, Blatteinstufung.Urteil bestesSpiel) {
+    }
+
+    /**
+     * Review of the announcement. The expectation uses only the caller's hand; the real outcome is kept apart.
+     * {@code alternatives} are the games the minimum hands allow with the caller's hand, best first.
+     */
+    public record BidReview(int callerSeat, String callerName, List<Card> callerHand, String contractName,
+                            BidVerdict verdict, String reason, List<Blatteinstufung.Urteil> alternatives,
+                            int samples, double winRate, double winRateLow, double winRateHigh,
+                            double meanOpponentEyes, int minOpponentEyes, int maxOpponentEyes,
+                            double meanOpponentTricks, int maxOpponentTricks,
+                            boolean actuallyWon, int actualOpponentEyes, int actualOpponentTricks,
+                            List<SeatOption> otherSeats) {
+        public BidReview {
+            callerHand = List.copyOf(callerHand);
+            alternatives = List.copyOf(alternatives);
+            otherSeats = List.copyOf(otherSeats);
+        }
+
+        /** A lost game is attributed to the hand evaluation only if the minimum hands did not allow the bid. */
+        public boolean lostByBid() {
+            return !actuallyWon && verdict == BidVerdict.NICHT_VERTRETBAR;
+        }
+    }
+
+    private record BidSample(boolean won, int opponentEyes, int opponentTricks) {
+    }
+
     public record CounterfactualTrick(int number, String winnerName, int eyes,
                                       List<CounterfactualPlay> plays) {
         public CounterfactualTrick {
@@ -155,6 +202,111 @@ public final class PostGameAnalyzer {
             reviews.add(review(record, seat, seed + ((long) seat + 1) * 1009L));
         }
         return List.copyOf(reviews);
+    }
+
+    public BidReview reviewBid(GameRecord record, long seed) {
+        if (record == null) {
+            throw new IllegalArgumentException("A game record is required");
+        }
+        GameRecord.ContractSpec spec = record.contract();
+        int caller = spec.callerSeat();
+        List<Card> hand = record.initialHands().get(caller);
+        Set<GameType> judged = EnumSet.of(GameType.RUFSPIEL, GameType.FARBWENZ, GameType.WENZ, GameType.FARBSOLO);
+        BidVerdict verdict = BidVerdict.OHNE_MASSSTAB;
+        String reason = "Für diese Spielart nennen die Quellen kein Mindestblatt.";
+        if (judged.contains(spec.type())) {
+            Blatteinstufung.Urteil urteil = Blatteinstufung.urteil(hand, spec.type(), spec.suit(),
+                    caller == record.leaderSeat());
+            verdict = urteil.vertretbar() ? BidVerdict.VERTRETBAR : BidVerdict.NICHT_VERTRETBAR;
+            reason = urteil.text() + (spec.tout() ? " Für den Tout nennen die Quellen kein Mindestblatt." : "");
+        }
+        List<Blatteinstufung.Urteil> alternatives = Blatteinstufung
+                .staerkstesJeSpielart(hand, caller == record.leaderSeat()).stream()
+                .filter(Blatteinstufung.Urteil::vertretbar).toList();
+
+        List<BidSample> expected = sampleWorlds(record, 0, caller, new Random(seed)).stream()
+                .map(world -> playBid(record, world, 0)).toList();
+        int count = expected.size();
+        double winRate = expected.stream().filter(BidSample::won).count() / (double) count;
+        // Wilson interval: stays inside 0..1 for small samples and rates near 0 or 1.
+        double z = 1.96;
+        double centre = (winRate + z * z / (2 * count)) / (1 + z * z / count);
+        double margin = z * Math.sqrt(winRate * (1 - winRate) / count + z * z / (4.0 * count * count))
+                / (1 + z * z / count);
+        BidSample actual = playBid(record, record.initialHands(), record.plays().size());
+
+        List<SeatOption> others = new ArrayList<>();
+        for (int seat = 0; seat < 4; seat++) {
+            if (seat != caller) {
+                others.add(new SeatOption(seat, record.playerNames().get(seat), Blatteinstufung.besteAnsage(
+                        record.initialHands().get(seat), judged, seat == record.leaderSeat()).orElse(null)));
+            }
+        }
+        return new BidReview(caller, record.playerNames().get(caller), hand, contractLabel(spec),
+                verdict, reason, alternatives, count, winRate,
+                Math.max(0, centre - margin), Math.min(1, centre + margin),
+                expected.stream().mapToInt(BidSample::opponentEyes).average().orElse(0),
+                expected.stream().mapToInt(BidSample::opponentEyes).min().orElse(0),
+                expected.stream().mapToInt(BidSample::opponentEyes).max().orElse(0),
+                expected.stream().mapToInt(BidSample::opponentTricks).average().orElse(0),
+                expected.stream().mapToInt(BidSample::opponentTricks).max().orElse(0),
+                actual.won(), actual.opponentEyes(), actual.opponentTricks(), others);
+    }
+
+    private static String contractLabel(GameRecord.ContractSpec spec) {
+        String name = switch (spec.type()) {
+            case RUFSPIEL -> "Sauspiel auf die " + spec.suit().displayName() + "-Sau";
+            case FARBSOLO -> spec.suit().displayName() + "-Solo";
+            case FARBWENZ -> spec.suit().displayName() + "-Farbwenz";
+            default -> spec.type().displayName();
+        };
+        return spec.tout() ? name + " Tout" : name;
+    }
+
+    /** Replays {@code playCount} recorded plays, lets the rollout bot finish and reports the defenders' result. */
+    private BidSample playBid(GameRecord record, List<List<Card>> hands, int playCount) {
+        SchafkopfGame game = record.replay(hands, playCount, rules, rolloutBot);
+        while (game.phase() == Phase.TRICK_PLAY) {
+            game.playBotTurn();
+        }
+        GameResult result = game.result();
+        return new BidSample(result.callerTeamWon(), result.defenderTeamAugen(),
+                result.defenderTeam().stream().mapToInt(player -> player.wonTricks().size()).sum());
+    }
+
+    public static String report(BidReview review) {
+        StringBuilder text = new StringBuilder();
+        text.append("NACHKARTELN DER ANSAGE\n");
+        text.append(review.callerName()).append(" spielt ").append(review.contractName()).append(" mit: ")
+                .append(String.join(", ", review.callerHand().stream().map(Card::shortName).toList())).append('\n');
+        text.append("Urteil: ").append(review.verdict().label()).append(" – ").append(review.reason()).append('\n');
+        text.append("Nach den Mindestblättern möglich: ").append(review.alternatives().isEmpty() ? "nichts, also „Weiter“"
+                : String.join("; ", review.alternatives().stream()
+                        .map(urteil -> urteil.spielname() + " " + urteil.text()).toList())).append('\n');
+        text.append(String.format(Locale.GERMAN,
+                "Erwartung aus %d möglichen Verteilungen (bekannt ist nur das eigene Blatt): Gewinn %.0f %% "
+                        + "(95 %%-Bereich %.0f–%.0f %%); Gegner Ø %.0f Augen, mindestens %d, höchstens %d; "
+                        + "Ø %.1f Stiche, höchstens %d.%n",
+                review.samples(), review.winRate() * 100, review.winRateLow() * 100, review.winRateHigh() * 100,
+                review.meanOpponentEyes(), review.minOpponentEyes(), review.maxOpponentEyes(),
+                review.meanOpponentTricks(), review.maxOpponentTricks()));
+        text.append(String.format(Locale.GERMAN, "Tatsächlicher Ausgang: %s, Gegner %d Augen und %d Stiche.%n",
+                review.actuallyWon() ? "gewonnen" : "verloren", review.actualOpponentEyes(),
+                review.actualOpponentTricks()));
+        if (review.lostByBid()) {
+            text.append("Einordnung: verloren, und die Ursache liegt schon in der Blatteinstufung.\n");
+        } else if (!review.actuallyWon()) {
+            text.append("Einordnung: Die Ansage selbst wird nicht beanstandet; die Ursache liegt im Kartenspiel "
+                    + "oder in der Verteilung.\n");
+        } else if (review.verdict() == BidVerdict.NICHT_VERTRETBAR) {
+            text.append("Einordnung: gewonnen, obwohl die Mindestblätter das Spiel nicht hergeben.\n");
+        }
+        text.append("Die anderen Blätter: ").append(String.join("; ", review.otherSeats().stream()
+                .map(option -> option.playerName() + ": " + (option.bestesSpiel() == null ? "Weiter"
+                        : option.bestesSpiel().spielname() + " " + option.bestesSpiel().text())).toList())).append('\n');
+        text.append("Hinweis: Die Verteilungen spielt der vorhandene Bot aus; die Erwartung ist nur so gut wie er. "
+                + "Klopfer und Stock stehen nicht in der Aufzeichnung.\n");
+        return text.toString();
     }
 
     private DecisionReview reviewDecision(GameRecord record, int playIndex, Random random) {

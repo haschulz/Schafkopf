@@ -1,6 +1,7 @@
 package schafkopf.state;
 
 import schafkopf.ai.BiddingAdvisor;
+import schafkopf.ai.Blatteinstufung;
 import schafkopf.ai.DecisionInformation;
 import schafkopf.ai.GameBiddingAdvisor;
 import schafkopf.ai.SimpleBot;
@@ -15,7 +16,6 @@ import schafkopf.model.GameContract;
 import schafkopf.model.GameType;
 import schafkopf.model.GeierContract;
 import schafkopf.model.KreuzbockContract;
-import schafkopf.model.Personality;
 import schafkopf.model.PlayedCard;
 import schafkopf.model.Player;
 import schafkopf.model.RamschContract;
@@ -34,9 +34,11 @@ import java.io.StringReader;
 import java.io.StringWriter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
 import java.util.Set;
+import java.util.TreeMap;
 
 public final class GameSession {
     public enum Stage {
@@ -128,10 +130,9 @@ public final class GameSession {
     private static final String SAUSPIEL_OPTION_PREFIX = "SAUSPIEL_";
     private static final String FARBWENZ_OPTION_PREFIX = "FARBWENZ_";
     private static final String FARBWENZ_TOUT_OPTION_PREFIX = "FARBWENZ_TOUT_";
-    private static final List<Personality> BOT_PERSONALITIES = List.of(
-            Personality.MAURER, Personality.SOLIDE, Personality.ZOCKER);
     private static final Set<GameType> SUPPORTED_BID_TYPES = Set.of(
             GameType.RUFSPIEL, GameType.FARBWENZ, GameType.FARBSOLO, GameType.WENZ);
+    private static final String BID_REPORT_KEY = "bidReport.";
 
     private final RuleEngine rules = new RuleEngine();
     private final GameBiddingRules biddingRules = new GameBiddingRules();
@@ -146,6 +147,7 @@ public final class GameSession {
     private String message;
     private final String[] seatCalls = new String[4];
     private final List<BidMessage> bidMessages = new ArrayList<>();
+    private final Map<Integer, String> bidReports = new TreeMap<>();
     private boolean humanCallPending;
     private String previousHumanCall;
     private boolean humanContractPending;
@@ -217,7 +219,7 @@ public final class GameSession {
                 rules, genome, ignored -> { }, ContractValueModel.empty());
         rufspielAdvisor = new BiddingAdvisor(rules, genome, ignored -> { }, ContractValueModel.empty());
         if (runBidding) {
-            applyBotKlopfen(genome);
+            applyBotKlopfen();
             if (humanKlopfen) {
                 game.bettingState().applyDouble(human);
             }
@@ -229,15 +231,14 @@ public final class GameSession {
         }
     }
 
-    private void applyBotKlopfen(PolicyGenome genome) {
+    private void applyBotKlopfen() {
         if (!SchafkopfConfig.defaults().klopfenEnabled()) {
             return;
         }
-        BiddingAdvisor advisor = new BiddingAdvisor(rules, genome, ignored -> { }, ContractValueModel.empty());
         int cardsToCheck = SchafkopfConfig.defaults().klopfenAfterCards();
         for (Player player : players) {
-            if (!player.equals(human)
-                    && advisor.shouldKlopfen(player, player.hand().subList(0, cardsToCheck), rules)) {
+            if (!player.equals(human) && Blatteinstufung.klopfen(player.hand().subList(0, cardsToCheck),
+                    players.indexOf(player) == vorhandSeat).klopft()) {
                 game.bettingState().applyDouble(player);
             }
         }
@@ -295,6 +296,7 @@ public final class GameSession {
         state.setProperty("bettingWindowHandledCardCount", Integer.toString(bettingWindowHandledCardCount));
         state.setProperty("bidMessages", String.join("|", bidMessages.stream()
             .map(entry -> entry.seat() + ";" + entry.text()).toList()));
+        bidReports.forEach((seat, report) -> state.setProperty(BID_REPORT_KEY + seat, report));
         StringWriter writer = new StringWriter();
         try {
             state.store(writer, null);
@@ -384,6 +386,12 @@ public final class GameSession {
             state.getProperty("bettingWindowHandledCardCount", "-1"));
         String previousCall = state.getProperty("previousHumanCall", "");
         session.previousHumanCall = previousCall.isEmpty() ? null : previousCall;
+        for (int seat = 0; seat < 4; seat++) {
+            String report = state.getProperty(BID_REPORT_KEY + seat);
+            if (report != null) {
+                session.bidReports.put(seat, report);
+            }
+        }
         String encodedMessages = state.getProperty("bidMessages", "");
         if (!encodedMessages.isEmpty()) {
             for (String encoded : encodedMessages.split("\\|")) {
@@ -789,16 +797,54 @@ public final class GameSession {
             }
             int seat = (vorhandSeat + position) % 4;
             Player player = players.get(seat);
-                boolean interested = SieContract.canAnnounce(player) || biddingAdvisor.recommend(
-                    player, BOT_PERSONALITIES.get(seat), SUPPORTED_BID_TYPES) != null;
-                String call = CALL_PASS;
-                if (interested) {
-                    call = hasPriorInterestedSeat(seat) ? CALL_AGREE : CALL_PLAY;
-                }
+            boolean sie = SieContract.canAnnounce(player);
+            GameBiddingAdvisor.ContractRecommendation ansage = sie ? null : biddingAdvisor.firstRound(
+                    player, SUPPORTED_BID_TYPES, biddingInformation(seat), hasPriorInterestedSeat(seat));
+            String call = CALL_PASS;
+            if (sie || ansage != null) {
+                call = hasPriorInterestedSeat(seat) ? CALL_AGREE : CALL_PLAY;
+            }
+            if (!sie) {
+                noteBid(seat, player.name() + " sagt " + call + ". " + String.join(" ",
+                        Blatteinstufung.staerkstesJeSpielart(player.hand(), seat == vorhandSeat).stream()
+                                .filter(urteil -> ansage == null || urteil.vertretbar())
+                                .map(urteil -> urteil.spielname() + ": " + urteil.text()).toList())
+                        + (hasPriorInterestedSeat(seat) ? " Vor ihm wollte schon jemand spielen: ein Sauspiel zählt nicht mehr." : "")
+                        + analysisNote(player, null));
+            }
             seatCalls[seat] = call;
             bidMessages.add(new BidMessage(seat, call));
             message = player.name() + " sagt " + call + ".";
         }
+    }
+
+    private DecisionInformation biddingInformation(int seat) {
+        return new DecisionInformation(players.stream().map(Player::name).toList(), seat,
+                players.get(seat).hand(), List.of(), null, vorhandSeat, game.config(),
+                game.bettingState().multiplier());
+    }
+
+    private String analysisNote(Player player, GameContract standingBid) {
+        if (biddingAdvisor.lastAnalysis() == null) {
+            return standingBid == null ? ""
+                    : "\n" + player.name() + " hat kein vertretbares Spiel, das das stehende Gebot überbietet.";
+        }
+        return "\n" + player.name() + " rechnet " + GameBiddingAdvisor.BID_WORLDS + " Verteilungen durch (Einsatzfaktor "
+                + game.bettingState().multiplier() + "):\n" + biddingAdvisor.lastAnalysis().bidText(standingBid == null
+                        ? "Weiter: kein Spiel, 0 ct."
+                        : "Weiter: mit 0 ct angesetzt; die Farbe des stehenden Gebots ist nicht bekannt.");
+    }
+
+    private void noteBid(int seat, String line) {
+        bidReports.merge(seat, line, (earlier, later) -> earlier + "\n" + later);
+    }
+
+    /**
+     * What each bot considered before its calls, in seat order. This reveals hidden hands:
+     * show it only after the game.
+     */
+    public List<String> bidReports() {
+        return List.copyOf(bidReports.values());
     }
 
     private boolean hasPriorInterestedSeat(int targetSeat) {
@@ -851,11 +897,12 @@ public final class GameSession {
                 return;
             }
 
-            DecisionInformation information = new DecisionInformation(
-                    players.stream().map(Player::name).toList(), seat, player.hand(), List.of(), null,
-                    vorhandSeat, game.config(), game.bettingState().multiplier());
-            GameBiddingAdvisor.ContractRecommendation recommendation = biddingAdvisor.recommendWithAnalysis(
-                    player, SUPPORTED_BID_TYPES, information, currentBid, 8);
+            GameBiddingAdvisor.ContractRecommendation recommendation = biddingAdvisor.secondRound(
+                    player, SUPPORTED_BID_TYPES, biddingInformation(seat), currentBid);
+            if (currentBid != null) {
+                noteBid(seat, "Es steht ein Gebot (" + publicContractCategory(currentBid) + ")."
+                        + analysisNote(player, currentBid));
+            }
             GameContract candidate = recommendation == null ? null : recommendation.contract();
             if (candidate != null && biddingRules.supports(candidate.gameType())
                     && biddingRules.canAnnounce(candidate, currentBid)) {

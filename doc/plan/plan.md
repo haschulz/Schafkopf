@@ -1,6 +1,6 @@
 # Schafkopf: Umsetzungsplan
 
-**Stand:** 19. Dezember 2026 (Neufassung; am Abend um Szenarien, Wissen aus den früheren Chats und Entscheidungen des Nutzers ergänzt)
+**Stand:** 21. Dezember 2026 (Schritt 2 und 3 umgesetzt, Schritt 5 in fünf Teilschritten umgesetzt; Abnahme auf dem Pixel offen)
 **Zweck:** Reviewbarer Plan und fortzuschreibende Quelle der Wahrheit für Status, Entscheidungen und Abnahmekriterien.
 
 Der bisherige Plan mit allen Nachweisen bis zum 15. Dezember 2026 liegt unverändert unter [archiv/plan-bis-2026-12-19-genom-ansatz.md](archiv/plan-bis-2026-12-19-genom-ansatz.md).
@@ -8,19 +8,20 @@ Der bisherige Plan mit allen Nachweisen bis zum 15. Dezember 2026 liegt unverän
 ## Stand in Kürze
 
 - Die App läuft. Regeln, Abrechnung, Kartenbilder und der zweistufige Ansageablauf sind vorhanden.
-- Das Kartenspiel und die Ansage der Bots sind nicht brauchbar. Die Ursachen sind an einzelnen Lagen belegt (Schritt 1).
+- Das Kartenspiel der Bots folgt benannten Faustregeln (Schritt 2). Ob es damit brauchbar ist, hat noch niemand auf dem Pixel geprüft.
 - Der genetische Ansatz ist aufgegeben. An seine Stelle treten Faustregeln, Buchführung, Schlussfolgern und Vorausrechnen.
 - Das Fachwissen aus den Quellen und aus den früheren Chats liegt unter `doc/wissen/`.
-- Unter `doc/szenarien/` liegen 35 Szenarien. Der heutige Bot besteht 20, 14 nicht, eines ist eine offene Frage.
-- Am Spielcode wurde seit der Richtungsentscheidung nichts geändert; neu sind nur der Szenario-Prüflauf und Dokumente.
+- Unter `doc/szenarien/` liegen 47 Szenarien. Der Bot besteht alle 47 (23 Kartenspiel, 16 Ansage und Verhandlung, 8 Klopfen). Kein Szenario steht auf `frage`. Zehn davon sind am 21. Dezember aus den Quellen entstanden und vom Nutzer noch nicht durchgesehen.
+- Die Kartenwahl läuft über benannte Regeln mit Katalogkennung; jede Begründung beginnt mit `[Kennung]`.
+- Klopfen und Ansage der Bots folgen in der App den Mindestblättern aus `doc/wissen/` statt Genomschwellen, jetzt auch nach Sitzposition (Ausspieler oder nicht). In beiden Ansagerunden rechnet der Bot jedes Spiel, das diese Mindestblätter hergeben, auf 60 Verteilungen durch und hält Gewinnquote, Auszahlung und äußerste Fälle fest. Nach einem `Dad` vor ihm zählt ein Sauspiel nicht mehr. Ein Tout wird nur bei klarem Vorteil angesagt.
+- Das Nachkarteln beurteilt jetzt auch die Ansage und zeigt, wie die Bots vor ihrer Ansage gerechnet haben.
 
 ## Nächste Schritte
 
-1. **Nutzer:** die Szenarien in `doc/szenarien/` durchsehen und erwartete Karten bestätigen oder korrigieren. Die Frage zur Ruffarbe ist entschieden: in dieser Lage Dillig 3.4, Gras-7.
-2. **Agent:** Schritt 2, Faustregeln entscheiden die Karte, bis alle Kartenspiel-Szenarien bestehen.
-3. **Agent:** Schritt 3, Schneider-Wertung berichtigen.
-4. **Nutzer:** neue Version auf dem Pixel spielen; jede Beanstandung wird ein Szenario.
-5. **Agent:** Szenarien aus dem Buch von Wiesegger ausbauen, dann Schritt 4 (Buchführung) und Schritt 5 (Blatteinstufung).
+1. **Nutzer:** neue Version auf dem Pixel spielen (APK ist gebaut, nicht installiert); jede Beanstandung wird ein Szenario. Besonders prüfen: Der Mensch darf als Rufer jetzt die Ruffarbe anspielen; die Bots sagen seltener und nur noch nach Mindestblatt an; im Nachkarteln steht oben eine Karte zur Ansage; Dauer der Ansagerunde. Der Nutzer hat die Prüfung am 21. Dezember zurückgestellt; sie ist Teil der Abnahme von Schritt 5.
+2. **Nutzer:** die zehn neuen Ansage-, Verhandlungs- und Klopf-Szenarien durchsehen (Liste in Schritt 5, Teilschritt 5.5) und den Fall „Wenz-Tout mit 68 % über einen stehenden Wenz“ entscheiden („Offene Entscheidungen“).
+3. **Nutzer:** das Protokoll der verlorenen Partie mit 24 Augen über „Teilen“ im Nachkarteln exportieren; es enthält jetzt auch das Urteil zur Ansage.
+4. **Agent:** Szenarien aus dem Buch von Wiesegger ausbauen, dann Schritt 4 (Buchführung).
 
 ## Ziel
 
@@ -102,12 +103,52 @@ Aus dem bisherigen Plan als abgeschlossen übernommen; Nachweise stehen im Archi
 - **Bayerisches Kartendesign** (17. November 2026): 32 Karten aus der Vorlage des Nutzers, Rechte in `CARD_ART_ATTRIBUTION.txt` dokumentiert.
 - **Zwei-Phasen-Ansage und Sie** (15. Dezember 2026): im Kern umgesetzt und getestet. Ansage-Maske und Sie-Ablauf sind auf dem Pixel nicht abgenommen. `GameRecord.from` unterstützt eine Sie-Partie ohne Stiche nicht.
 
-Stand am 19. Dezember 2026:
+Stand am 21. Dezember 2026, Übergabe (Schritt 5, Teilschritte 5.4 und 5.5; hier endet die Sitzung):
 
-- `mvn -q test` läuft fehlerfrei durch: 178 Tests, davon 15 übersprungen (14 offene Szenarien und eine offene Frage).
-- `cd android-app && gradle testDebugUnitTest assembleDebug` lief heute vor dem Anlegen der Szenarien fehlerfrei durch; seither wurden nur Testcode und Dokumente geändert. Die am 15. Dezember notierten Übersetzungsfehler in der Android-App treten nicht mehr auf.
-- Heute wurde kein APK installiert und nichts auf dem Pixel geprüft.
-- Der Arbeitsbaum enthält nicht eingecheckte Änderungen an `MainActivity.kt`, `WenzContract.java`, `GameBiddingRules.java`, `GameSession.java` und drei Testklassen. Sie wurden heute nicht angefasst.
+- `mvn -q test`: 233 Tests, 0 Fehler, 0 übersprungen. Szenariobericht: 47 grün, 0 rot.
+- JaCoCo (Plugin 0.8.13, offline): 5629 von 6968 Zeilen, 80,78 %. Das Plugin steht nicht in der `pom.xml`; Aufruf: `mvn -q -o org.jacoco:jacoco-maven-plugin:0.8.13:prepare-agent test org.jacoco:jacoco-maven-plugin:0.8.13:report`, Ergebnis in `target/site/jacoco/jacoco.csv`.
+- `cd android-app && gradle testDebugUnitTest assembleDebug`: BUILD SUCCESSFUL, Debug-APK erzeugt. Nicht installiert, kein Touchtest.
+- Neu: `GameBiddingAdvisorRoundsTest`. Geändert: `Blatteinstufung`, `GameBiddingAdvisor`, `GameSession`, `PostGameAnalyzer`, `SzenarienTest`, `BlatteinstufungTest`, `BotAnsageTest`, `ansage.txt` (acht neue Szenarien, Kopf neu), `klopfen.txt` (zwei neue Szenarien), `nutzerwissen.md`.
+- Arbeitsverzeichnis: alle Änderungen seit Schritt 2 liegen uncommittet vor (26 geänderte, 9 neue Dateien laut `git status --short`). Kein Commit, kein Branch.
+- Die IDE meldet für `Blatteinstufung`, `GameBiddingAdvisor` und `BlatteinstufungTest` keine Befunde. Offen ist ein Stilhinweis in `BotAnsageTest` Zeile 90 (`assertNotNull` statt `assertTrue(... != null)`).
+- Für die Weiterarbeit: Der Core muss mit Java 17 übersetzbar bleiben (die Android-App baut dieselben Quellen). `GameSessionTest` kann Bots nicht mehr über das Genom stillstellen; dafür Verteilungen wählen, in denen kein Bot ein vertretbares Spiel oder Klopf-Blatt hält. Ein Szenario mit `stand: offen`, das besteht, lässt `SzenarienTest` absichtlich fehlschlagen. Das Buch von Wiesegger liegt unter `~/Downloads/schafkopf_buch.pdf`; Text lässt sich auf diesem Mac nur über `osascript -l JavaScript` mit Quartz `PDFDocument` auslesen.
+
+Stand am 21. Dezember 2026, nachts (Schritt 5, Teilschritt 5.3):
+
+- `mvn -q test`: 217 Tests, 0 Fehler, 0 übersprungen. Szenariobericht: 37 grün, 0 rot.
+- JaCoCo (Plugin 0.8.13, offline): 5579 von 6916 Zeilen, 80,67 %.
+- `cd android-app && gradle testDebugUnitTest assembleDebug`: BUILD SUCCESSFUL, Debug-APK erzeugt. Nicht installiert, kein Touchtest.
+- Geändert: `DecisionAnalysis`, `GameBiddingAdvisor`, `GameSession`, `MainActivity.kt`, `ReviewUi.kt`, `DecisionAnalysisTest` (zwei neue Tests), `BotAnsageTest` (ein neuer Test).
+
+Stand am 21. Dezember 2026, spät (Entscheidungen des Nutzers zu AS4 und AW3 umgesetzt):
+
+- `mvn -q test`: 214 Tests, 0 Fehler, 0 übersprungen. Szenariobericht: 37 grün, 0 rot.
+- JaCoCo (Plugin 0.8.13, offline): 5525 von 6862 Zeilen, 80,52 %.
+- `cd android-app && gradle testDebugUnitTest assembleDebug`: BUILD SUCCESSFUL, Debug-APK erzeugt. Nicht installiert, kein Touchtest.
+- Geändert: `SimpleBot` (AS4, AW3), `RuleBookTest` (drei neue Tests), `kartenspiel.txt` (ein neues Szenario), `faustregeln.md`, `nutzerwissen.md`.
+
+Stand am 21. Dezember 2026, abends (Schritt 5, Teilschritte 5.1 und 5.2):
+
+- `mvn -q test`: 210 Tests, 0 Fehler, 0 übersprungen. Szenariobericht: 36 grün, 0 rot.
+- JaCoCo (Plugin 0.8.13, offline): 5423 von 6723 Zeilen, 80,66 %.
+- `cd android-app && gradle testDebugUnitTest assembleDebug`: BUILD SUCCESSFUL, Debug-APK erzeugt. Kein Gerät angeschlossen (`adb devices` leer): nicht installiert, kein Touchtest.
+- Neu: `Blatteinstufung`, `BlatteinstufungTest`, `BotAnsageTest`, `TestKarten`. Geändert: `GameSession`, `GameBiddingAdvisor`, `PostGameAnalyzer`, `SchafkopfApp`, `SzenarienTest`, `PostGameAnalyzerTest`, `GameSessionTest` (zwei Verteilungen ausgetauscht, siehe Schritt 5), `MainActivity.kt`, `ReviewUi.kt`; in `ansage.txt` und `klopfen.txt` nur das Feld `stand` von sechs Szenarien.
+- Die IDE meldet für `Blatteinstufung` und die neuen Tests keine Befunde. Die schon vorher vorhandenen Sonar-Hinweise in `PostGameAnalyzer` und `GameSession` und die IDE-Meldungen in `MainActivity.kt` (Zeilen 730 bis 734, der Gradle-Build übersetzt sie fehlerfrei) sind nicht bearbeitet.
+
+Stand am 21. Dezember 2026:
+
+- `mvn -q test`: 194 Tests, 0 Fehler, 6 übersprungen (die 6 offenen Ansage- und Klopf-Szenarien). Szenariobericht: 30 grün, 6 rot.
+- `cd android-app && gradle testDebugUnitTest assembleDebug`: BUILD SUCCESSFUL, Debug-APK erzeugt. Nicht auf dem Pixel installiert, kein Touchtest.
+- Geändert: `RuleBook`, `RuleSettings` (neu), `RufspielLeadStrategy`, `SimpleBot`, `RuleEngine` (Ruffarben-Verbot entfernt), `SchafkopfGame` (Schneider), `GameRecord`, `GameRecordParser` (Farbwenz-Tout); neue Tests `RuleBookTest`, `SchneiderGrenzeTest`, Ergänzung in `GameRecordParserTest`.
+- Der Arbeitsbaum enthält weiterhin frühere Änderungen (siehe Stand 20. Dezember); sie wurden nicht zurückgesetzt.
+
+Stand am 20. Dezember 2026:
+
+- `mvn -q test` läuft fehlerfrei durch: 180 Tests, davon 10 Szenarien übersprungen, aber keine `frage`-Szenarien.
+- `cd android-app && gradle testDebugUnitTest assembleDebug` läuft erfolgreich: 43 Gradle-Arbeitsaufgaben, keine Testfehler, Debug-APK erzeugt.
+- Heute wurde kein APK auf dem Pixel installiert oder ein manueller Touchtest ausgeführt.
+- Änderungen in diesem Teilschnitt: `RufspielLeadStrategy.java` ergänzt die Dillig-Heuristik für einen Gegenspieler, dessen Ruffarbe frei ist; `SimpleBotGenomePolicyTest.java` prüft, dass Genomgewichte die Faustregel-Empfehlung nicht überstimmen.
+- Der Arbeitsbaum enthält weiterhin die vorhandenen Änderungen an `MainActivity.kt`, `WenzContract.java`, `GameBiddingRules.java`, `GameSession.java` und weiteren Testklassen. Diese Änderungen wurden nicht zurückgesetzt oder stillschweigend repariert.
 - Der Nutzer meldete am 13. Dezember auf dem Pixel wiederholt „Schafkopf reagiert nicht“. Die Ursache ist nicht untersucht.
 
 ## Arbeitsregeln
@@ -143,25 +184,23 @@ Die Schritte sind in der Reihenfolge der Bearbeitung nummeriert. Schritt 6 (Ansa
 - Der Prüflauf `SzenarienTest` läuft mit `mvn -q test`. Er lässt den Bot der App jede Kartenlage auf 24 verschiedenen Verteilungen der fremden Karten spielen und schreibt `target/szenarien-bericht.txt` mit der gespielten Karte und der Begründung des Bots.
 - Jedes Szenario trägt einen Stand: `gruen` (besteht; ein Rückfall lässt den Test fehlschlagen), `offen` (besteht noch nicht, wird übersprungen) oder `frage` (erwartete Karte nicht entschieden).
 - Ausbau: weitere Lagen aus dem Buch von Wiesegger (siehe [nutzerwissen.md](../wissen/nutzerwissen.md)), aus den ausgeführten Kapiteln der Dillig-Leseprobe und aus den übrigen Faustregeln mit Marke S oder K. Lagen, die den Wissensstand prüfen, kommen mit Schritt 4.
-- Grenze: Die Ansage-Szenarien prüfen die Meldung der ersten Runde. Die Verhandlung der zweiten Runde ist noch nicht abgedeckt.
+- Ansage-Szenarien gibt es in zwei Arten (Format am Kopf von `ansage.txt`): `art: ansage` prüft die Meldung der ersten Runde, wahlweise mit `sitz` und `vor-mir: dad`; `art: verhandlung` prüft die zweite Runde gegen ein stehendes Gebot (`gebot`), erwartet wird ein Spiel oder `weg`. Ohne `sitz` muss die Erwartung an jedem Sitz halten, den die Lage zulässt. Klopf-Szenarien kennen ebenfalls `sitz`.
+- Grenze: Ein Verhandlungs-Szenario stellt ein stehendes Gebot, aber keine ganze Ansagefolge mit mehreren Bietern nach.
 
 **Abnahme:** Der Nutzer hat die Szenarien durchgesehen und jede erwartete Karte bestätigt oder korrigiert. Es gibt keine Szenarien mit Stand `frage` mehr.
 
-**Status (19. Dezember 2026): begonnen.** 36 Szenarien sind angelegt, der Prüflauf läuft. Die Durchsicht durch den Nutzer steht aus. Ergebnis mit dem heutigen Bot und dem Genom `role-composite-generation-5-2`:
+**Status (21. Dezember 2026): Katalog angelegt, Nutzer hat die Erwartungen der ersten 37 Szenarien am 21. Dezember bestätigt.** 47 Szenarien. Der Bot besteht alle 47. Das Szenario `wenz-spieler-koenig-nach-durchgelassener-zehn` (Herz-König) hat der Nutzer am 21. Dezember ausdrücklich bestätigt. Die zehn Szenarien aus Teilschritt 5.5 stammen aus den Quellen, nicht aus Anmerkungen des Nutzers; er hat sie noch nicht durchgesehen. Ergebnis:
 
 | Bereich | Szenarien | besteht | besteht nicht | Frage |
 | --- | --- | --- | --- | --- |
-| Kartenspiel | 22 | 13 | 9 | 0 |
-| Ansage | 8 | 3 | 5 | 0 |
-| Klopfen | 6 | 5 | 1 | 0 |
-| Summe | 36 | 21 | 15 | 0 |
+| Kartenspiel | 23 | 23 | 0 | 0 |
+| Ansage und Verhandlung | 16 | 16 | 0 | 0 |
+| Klopfen | 8 | 8 | 0 | 0 |
+| Summe | 47 | 47 | 0 | 0 |
 
-Die 15 nicht bestandenen Szenarien nach Ursache:
+Zum Szenario `wenz-spieler-zehn-vor-koenig` hat der Nutzer am 21. Dezember geklärt: „Alle Unter sind gefallen“ meint alle Unter, die dem Spieler fehlen. Sepp sticht mit dem Eichel-Unter, dabei fällt der Schellen-Unter; Gras- und Herz-Unter hält er selbst, also hat kein Gegner mehr Trumpf. So liest auch der Bot die Lage (Regel AW3). Szenario und Grundtext bleiben unverändert.
 
-- **Genom überstimmt die richtige Faustregel (3):** Der Wenz-Spieler zieht nicht den Unter, sondern spielt die Schellen-Sieben. Der Farbwenz-Spieler spielt die Gras-Sieben statt des Eichel-Unters. Der Solo-Gegner sticht den sicheren Stich des Partners mit der Herz-Neun, statt zu schmieren.
-- **Faustregel fehlt oder ist falsch (6):** Gegen einen Wenz wird keine Sau angespielt. Der Wenz-Spieler zieht weiter Unter, obwohl kein Gegner mehr einen hat, statt Zehn und König aufzulösen. Von ranggleichen Karten wird die Acht statt der Sieben zugegeben. Der Solist sticht mit der Trumpf-Sieben statt mit einem Unter ein. Ein Sauspiel-Gegner ohne Suchkarte eröffnet im ersten Stich mit dem Herz-Ober, weil eine vorhandene Regel „Trumpfübermacht“ greift. Im Dillig-Szenario spielt er ebenfalls den Herz-Ober statt Gras-7.
-- **Ansage (5):** In allen fünf sagt mindestens ein Bot-Typ ein Farbsolo an, das keines ist, darunter Hans' Blatt vom 17. November und ein Blatt mit drei Untern ohne Ober.
-- **Klopfen (1):** Mit drei Fehl-Sauen wird nicht geklopft.
+Seit 20. Dezember wurden die zwei letzten offenen Kartenspiel-Szenarien (AW3, AS4) grün. Die fünf Ansage- und das eine Klopf-Szenario sind seit Teilschritt 5.1 grün; geändert wurde in den Dateien nur ihr Feld `stand`. Das Feld `typ` wirkt derzeit nicht, weil sich die Bot-Typen bis Schritt 10 in der Ansage nicht unterscheiden.
 
 ### 2. Faustregeln entscheiden die Karte
 
@@ -176,9 +215,24 @@ Die 15 nicht bestandenen Szenarien nach Ursache:
 
 **Abnahme:** Alle Kartenspiel-Szenarien mit entschiedener Erwartung sind `gruen`. Die Begründung jedes Bot-Zugs nennt die Kennung der Regel. Core- und Android-Tests sowie der APK-Build laufen durch. Der Nutzer spielt einige Partien auf dem Pixel und meldet, ob die Bots die Grundlinien erkennbar einhalten; jede Beanstandung wird ein Szenario.
 
-**Status:** offen.
+**Status (21. Dezember 2026): umgesetzt, Abnahme durch den Nutzer auf dem Pixel offen.**
 
-### 3. Regelkorrekturen
+Nachweis: Alle 22 Kartenspiel-Szenarien grün (`target/szenarien-bericht.txt`); `RuleBookTest` prüft Reihenfolge, Abschalten, eigene Reihenfolge, Kennung in jeder Begründung (48 Bot-Partien) sowie AW3, AS4 und RS5; Core 194 Tests ohne Fehler; Android-Build erfolgreich.
+
+Umgesetzt:
+
+- `RuleBook` und `RuleSettings`: Eine Regel hat Kennung, Beschreibung und Logik; die Reihenfolge steht an einer Stelle (Regelbuch). Ein Bot kann Regeln abschalten oder umordnen (`SimpleBot.withRules`), ohne den Ablauf zu ändern. Die Regelbücher: `RUFSPIEL_AUSSPIEL` (12 Regeln, in `RufspielLeadStrategy`), `AUSSPIEL_ALLEINSPIEL` (7 Regeln) und `ZUGEBEN_ALLEINSPIEL` (7 Regeln, beide in `SimpleBot`).
+- Jede Begründung beginnt mit `[Kennung]`. Katalogkennungen: RS1, RS5, RS7, RS14, RG1, RG5, RG7, AS1, AS4, AW1, AW3, AG7, G7, N1, N3 bis N6, N8, N14. Interne Kennungen ohne Katalogeintrag: `Z0` (Zwangszug), `B0.Kleinste`, `B1.PartnerFrei`, `B4.Kleinste`, `B5.Stechen`, `B8.Freispielen`, `B.Bettel`, `B.Ramsch`.
+- Neu: AW3 (Wenz-Spieler löst Zehn-König mit der Zehn auf, wenn kein Gegner mehr Trumpf hat), AS4 (Farbsolo-Spieler sticht in einer freien Farbe vor der letzten Position mit dem kleinsten Unter ein).
+- Genomgewichte entscheiden die Karte nicht mehr; sie stehen nur noch als Diagnose in der Begründung.
+
+Grenzen:
+
+- Das Zugeben im Rufspiel (`chooseFollowMoveWithContext` und Hilfsmethoden) trägt Kennungen, aber seine Reihenfolge steht im Code, nicht im Regelbuch. Der Nutzer hat am 21. Dezember entschieden, dass das so bleibt.
+- AS4 und AW3 folgen seit dem 21. Dezember den Entscheidungen des Nutzers. AS4 gilt nur bei der ersten freien Farbe des Solo-Spielers; kommt später noch eine, entscheiden die übrigen Regeln. AW3 wählt bei mehreren Zehn-König-Farben die mit den meisten Luschen bei den Gegnern und spielt den König sofort nach, wenn die Sau bei der Zehn wegbleibt (Dillig 4.16). Vorher zog der Bot in dieser Lage den Gras-Unter, obwohl kein Gegner mehr Trumpf hatte. Nachweis: Szenario `wenz-spieler-koenig-nach-durchgelassener-zehn` und drei Tests in `RuleBookTest`.
+- Mehrere Katalogregeln mit Marke K oder V (zum Beispiel RS3, RS6, AS3, AG8) sind nicht umgesetzt.
+- Die drei Gegner-Policies der Analyse unterscheiden sich nur über Genomgewichte und spielen deshalb gleich; die Ansage rechnet seit Teilschritt 5.3 nur noch mit einer.
+- Auf dem Pixel nicht gespielt.
 
 - **Schneider (entschieden):** Die Gegenspieler sind mit 30 Augen schneiderfrei. Der Code wertet 90:30 derzeit als Schneider (`SchafkopfGame`, `defenderPoints <= 30`). Korrektur mit Tests für 90:30, 91:29, 30:90 und 31:89.
 - **Rufer und Ruffarbe (entschieden am 19. Dezember 2026):** „Spieler sucht nicht“ ist eine Faustregel (N2), kein Verbot. `RuleEngine` verbietet dem Rufer heute, die Ruffarbe anzuspielen, solange die Sau nicht gefallen ist und er weniger als drei Karten der Farbe hält. Das Verbot wird entfernt; der Mensch darf die Ruffarbe dann anspielen. Der Bot hat dafür bisher keine eigene Regel und verlässt sich auf das Verbot. Deshalb wird es erst entfernt, wenn N2 in Schritt 2 als Faustregel im Bot steht; das Szenario `sauspiel-spieler-sucht-nicht` sichert das ab.
@@ -186,7 +240,11 @@ Die 15 nicht bestandenen Szenarien nach Ursache:
 
 **Abnahme:** Tests für die genannten Fälle; Core- und Android-Tests laufen durch.
 
-**Status:** offen.
+**Status (21. Dezember 2026): umgesetzt und getestet.** Nicht auf dem Pixel geprüft.
+
+- Schneider: `SchafkopfGame` wertet nur noch `defenderPoints < 30` bei Spielergewinn als Schneider; Gegenspieler-Schneider bleibt bei höchstens 30 Augen. `SchneiderGrenzeTest` deckt 91:29, 90:30, 30:90 und 31:89 ab.
+- Ruffarbe: Das Verbot im `RuleEngine` ist entfernt (der Mensch darf anspielen). Der Bot hält RS5/N2 über `RufspielLeadStrategy` ein und behandelt Ruffarben-Anspiel mit drei oder mehr Karten der Farbe wie bisher (Verhalten unverändert). Test: `RuleBookTest`, Szenario `sauspiel-spieler-sucht-nicht` bleibt grün. Das Ausspiel des Gerufenen mit Sau („Davonlaufen“) ist unverändert.
+- Farbwenz-Tout: `GameRecord.ContractSpec.bind` und `GameRecordParser` behalten Tout; Test in `GameRecordParserTest` (Aufzeichnen, Schreiben, Lesen).
 
 ### 4. Buchführung je Sitz
 
@@ -211,7 +269,65 @@ Die 15 nicht bestandenen Szenarien nach Ursache:
 
 **Abnahme:** Alle Ansage- und Klopf-Szenarien sind `gruen`, darunter Hans' Blatt vom 17. November. Der Bericht je Ansage enthält die genannten Zahlen samt Unsicherheit. Erwartung und tatsächlicher Ausgang werden getrennt ausgewiesen.
 
-**Status:** offen.
+**Status (21. Dezember 2026): umgesetzt und getestet, nicht abgenommen.** Fünf Teilschritte sind fertig. Auf dem Pixel ist nichts davon geprüft; die Rechenzeit dort ist nicht gemessen. Stand nach Teilschritt 5.5: 233 Core-Tests, kein Fehler, keiner übersprungen; 47 von 47 Szenarien grün; Zeilenabdeckung 80,78 % (5629 von 6968, JaCoCo); Android `testDebugUnitTest assembleDebug` erfolgreich.
+
+Teilschritt 5.1, Mindestblätter als Grenze der Ansage:
+
+- `Blatteinstufung` setzt die Tabellen aus [blattbewertung.md](../wissen/blattbewertung.md) um: Klopfen (SL 2), Sauspiel (SL 3, Sperre DI 1.6, Ruffarbe SL 3/DI 1.3), Farbsolo (SL 7), Wenz (SL 5, mit einem oder keinem Unter SG 1), Farbwenz (SL). Dazu gilt die Aussage des Nutzers: kein Solo ohne Ober (`N-Blatteinstufung`), unabhängig von der Trumpffarbe. Jedes Urteil nennt Kennung und Grund.
+- In der App (`GameSession`): Klopfen und die Meldung der ersten Runde folgen diesen Urteilen. In der zweiten Runde rechnet `recommendWithAnalysis` nur noch Spiele durch, die das Mindestblatt hergibt; ein Sauspiel nur auf die Farbe nach SL 3. Sind mehrere Spielarten vertretbar, meldet sich der Bot mit der höchsten im Sinn (Solo vor Wenz vor Farbwenz vor Sauspiel; Wenz vor Farbwenz deckt sich mit DI 4.14).
+- Nachweis: 36 von 36 Szenarien grün (`target/szenarien-bericht.txt`, mit Kennung und Grund je Ansage). `BlatteinstufungTest` (11 Tests) prüft die Tabellenzeilen an Beispielblättern, die sie erfüllen oder knapp verfehlen. `BotAnsageTest` (3 Tests) prüft die Aktion in der App: Der Bot mit Hans' Blatt sagt `Weiter`; mit drei Fehl-Sauen klopft er; mit sechs Trümpfen ohne laufende Ober endet er im Eichel-Sauspiel, nicht im Solo.
+- Angepasst: `GameSessionTest` stellte Bots bisher über Genomschwellen still. Zwei Tests (`farbwenzIsOfferedAndTheFirstCallIsSpiele`, `humanKlopfenDoublesTheStakeAndSurvivesRestore`) nutzen jetzt Verteilungen, in denen kein Bot ein vertretbares Spiel beziehungsweise kein Klopf-Blatt hält. In der ersten alten Verteilung hielt ein Bot ein Gras-Solo mit sieben Trümpfen und sagte es zu Recht an.
+
+Teilschritt 5.2, Nachkarteln der Ansage:
+
+- `PostGameAnalyzer.reviewBid` beurteilt die gespielte Ansage: Urteil nach Mindestblatt mit Kennung, die mit diesem Blatt vertretbaren Spiele, Erwartung aus Verteilungen, die nur das Blatt des Spielers kennen (Gewinnquote mit 95-%-Bereich, Augen und Stiche der Gegner im Mittel und im äußersten Fall), getrennt davon der tatsächliche Ausgang, dazu was die anderen drei Blätter hergegeben hätten. Eine verlorene Partie wird nur dann der Blatteinstufung zugeschrieben, wenn das Mindestblatt die Ansage nicht hergab.
+- Sichtbar in der App als Karte „Ansage“ oben im Nachkarteln und im Text hinter „Teilen“, außerdem in den Kommandos `nachkarteln` und `nachkarteln-datei`.
+- Nachweis: zwei neue Tests in `PostGameAnalyzerTest` (Hans' Blatt als Eichel-Solo; ein vertretbares Herz-Solo).
+- Hans' Blatt vom 17. November als Eichel-Solo, 500 Verteilungen, übrige Hände der Beispielpartie zufällig: Urteil „nicht vertretbar, [SL 7] vier Trümpfe“, vertretbar wäre nur `Weiter`; Gewinn 0 % (95-%-Bereich 0 bis 1 %); Gegner im Mittel 101 Augen, mindestens 63, höchstens 115; im Mittel 6,2 Stiche, höchstens 7. Die vom Nutzer genannten 117 Augen kamen in dieser Stichprobe nicht vor. Die echte Partie liegt nicht als Aufzeichnung vor.
+
+Teilschritt 5.3, Vorausrechnen der Ansage:
+
+- In der zweiten Runde spielt der Bot jedes vertretbare Spiel auf 60 Verteilungen aus, die nur sein eigenes Blatt kennen (vorher acht). Je Spiel hält er fest: Gewinnquote mit 95-%-Bereich, mittlere Auszahlung mit Standardfehler, schlechtester und bester Fall, Augen und Stiche der Gegner im Mittel und im Höchstfall. Die Auszahlung rechnet mit dem Einsatzfaktor aus Klopfern und Stock. Gewählt wird wie bisher das Spiel mit der höchsten mittleren Auszahlung, sonst `Weiter`.
+- Korrigiert: Das Vorausrechnen zählte die Auszahlung eines Sauspiels doppelt (zwei Gegner mal Tarif). Jetzt zahlt im Spiel zwei gegen zwei jeder Verlierer einmal, wie in der Abrechnung der Partie. Dadurch war das Sauspiel gegenüber Solo und Wenz zu hoch bewertet.
+- Gemessen an 31 Blättern aus 40 Verteilungen: Die drei Gegner-Policies liefern in jedem Fall dieselben Zahlen. Die Ansage rechnet deshalb mit einer; das spart zwei Drittel der Rechenzeit.
+- Jeder Bot führt ein Ansageprotokoll (`GameSession.bidReports`): Meldung der ersten Runde mit Kennung und Grund, dann die Rechnung der zweiten Runde. Es übersteht Speichern und Wiederherstellen. Es verrät fremde Blätter und erscheint deshalb nur nach der Partie: im Nachkarteln unter der Karte „Ansage“ und im Text hinter „Teilen“.
+- Nachweis: `DecisionAnalysisTest` (äußerste Fälle, Berichtstext, eine Policy gleich dem Pool; Sauspiel-Auszahlung gleich dem Tarif der gespielten Partie), `BotAnsageTest` (Protokoll mit Grund und Zahlen, Wiederherstellung).
+- Beispiel, Bot mit sechs Trümpfen ohne laufende Ober, Einsatzfaktor 2: „Sauspiel auf die Eichel-Sau: Gewinn 88 % (95-%-Bereich 80–97 %); Auszahlung Ø +51 ct (Standardfehler 6 ct), schlechtester Fall −40 ct, bester +180 ct; Gegner Ø 39 Augen, höchstens 84; Ø 2,8 Stiche, höchstens 5.“ Vor der Korrektur standen dort +101, −80 und +360 ct.
+- Rechenzeit auf dem Mac: rund 7 ms je Spiel bei 24 Verteilungen; die ganze Ansagerunde des Beispiels 0,2 Sekunden. Auf dem Pixel nicht gemessen; die Runde läuft dort wie bisher im Hintergrund hinter der Anzeige „Ansagerunde läuft …“.
+
+Teilschritt 5.4, Sitzposition und gefallene Ansagen:
+
+- Sitzposition: `Blatteinstufung` unterscheidet jetzt Ausspieler und übrige Sitze, wo SL 2 und SL 5 das tun. Wenz mit zwei Untern ohne Eichel-Unter: am Ausspiel reichen drei Sauen, sonst alle vier. Wenz mit einem Unter und drei Sauen: am Ausspiel ein beliebiger Unter, sonst der Eichel-Unter. Klopfen auf einen Wenz: am Ausspiel ein Unter und zwei Sauen, sonst Eichel-Unter und zwei Sauen. Das Nachkarteln der Ansage rechnet mit dem Sitz des Spielers. Aufrufe ohne Sitz liefern weiter die Fassung, die an jedem Sitz hält.
+- Gefallene Ansagen: Hat vor dem Bot schon jemand `Dad` gesagt, zählt ein Sauspiel für ihn nicht mehr ([spielansage.md](../wissen/spielansage.md), Ablauf 2); er meldet sich nur mit einem höheren Spiel. In der zweiten Runde kommen nur Spiele in Frage, die das stehende Gebot überbieten (`GameBiddingRules`).
+- Erste Runde wie zweite: Der Bot sagt `Dad`, wenn das Mindestblatt ein Spiel hergibt und das Vorausrechnen dafür eine mittlere Auszahlung über null zeigt. Vorher entschied in der ersten Runde das Mindestblatt allein, und ein Bot konnte `Dad` sagen und in der zweiten Runde ohne Gegengebot weggehen.
+- Korrigiert: Das Vorausrechnen der zweiten Runde nutzte das stehende Gebot samt der noch geheimen Farbe des Bieters. Jetzt geht davon nichts mehr ein; `Weiter` zählt mit 0 ct.
+- Tout (Entscheidung des Nutzers vom 21. Dezember, „nur bei klarem Vorteil“): Ein Tout wird nur angesagt, wenn seine mittlere Auszahlung abzüglich zweier Standardfehler über der besten Möglichkeit ohne Tout liegt, `Weiter` eingeschlossen. Vorher genügte die höhere mittlere Auszahlung; der Bot sagte Tout bei Gewinnquoten von 53 bis 88 % an.
+- Nachweis: `BlatteinstufungTest.theLeaderMayBidAWenzAndKlopfenWithLessSL2SL5`; `GameBiddingAdvisorRoundsTest` (4 Tests: nach `Dad` kein Sauspiel, aber ein Solo; die Farbe des stehenden Gebots ändert die Zahlen nicht; Solo statt Solo-Tout bei unklarem Vorteil; klarer Wenz-Tout wird angesagt); `BotAnsageTest.aBotThatSaysDadPlaysUnlessItIsOutbid` (40 Verteilungen: jeder Bot, der `Dad` sagt, kommt zu einem Spiel, wenn der Mensch passt).
+
+Teilschritt 5.5, Szenarien für Sitz, gefallene Ansagen und die zweite Runde:
+
+- `SzenarienTest` ruft für Ansage und Verhandlung dieselben Methoden wie die App (`GameBiddingAdvisor.firstRound`, `secondRound`) und schreibt je Sitz Ansage, Gewinnquote und mittlere Auszahlung in den Bericht.
+- Zehn neue Szenarien, alle grün, alle aus den Quellen abgeleitet und vom Nutzer noch nicht durchgesehen:
+  - `ansage-nach-dad-zaehlt-kein-sauspiel`, `ansage-nach-dad-sagt-das-solo-auch` (spielansage.md, Ablauf 2)
+  - `ansage-wenz-mit-zwei-untern-am-ausspiel`, `ansage-wenz-mit-zwei-untern-nicht-in-der-mitte` (SL 5)
+  - `verhandlung-solo-ueberbietet-sauspiel`, `verhandlung-wenz-ueberbietet-farbwenz`, `verhandlung-farbwenz-geht-weg-wenn-ein-wenz-steht` (Rangfolge der Spiele)
+  - `verhandlung-kein-solo-ohne-ober-auch-wenn-ein-wenz-steht` (`N-Blatteinstufung`)
+  - `klopfen-unter-und-zwei-sauen-am-ausspiel`, `klopfen-unter-und-zwei-sauen-in-der-mitte` (SL 2)
+- Befund aus dem Bericht, nicht entschieden: In `verhandlung-kein-solo-ohne-ober-auch-wenn-ein-wenz-steht` hält der Bot drei Unter und sieben Gras-Karten. Steht ein Wenz, bleibt ihm als höheres Spiel nur der Wenz-Tout. An Sitz 3 sagt er ihn an (Gewinn 68 %, Ø +176 ct), an Sitz 2 und 4 geht er weg. Das Szenario verlangt nur „kein Solo“ und besteht. Die Tout-Regel greift hier, weil ohne Tout nur `Weiter` mit 0 ct zur Wahl steht; siehe „Offene Entscheidungen“.
+
+Grenzen:
+
+- 60 Verteilungen lassen bei einer Gewinnquote um 50 % einen 95-%-Bereich von rund ±13 Prozentpunkten. Die Verteilungen spielt der vorhandene Bot aus; die Zahlen sind nur so gut wie sein Kartenspiel.
+- Der Bot wählt nach mittlerer Auszahlung. Größere Vorsicht bei hohem Einsatz ist nach der Entscheidung des Nutzers vom 21. Dezember der Unterschied zwischen Zocker und Bremser und kommt mit den Profilen in Schritt 10.
+- Aus den Meldungen der anderen (`Dad`, `Weiter`, Klopfen, Höhe des stehenden Gebots) zieht der Bot keine Schlüsse auf deren Blätter; das ist Schritt 7. Unter einem stehenden Gebot zählt `Weiter` mit 0 ct, obwohl der Bot dann als Gegenspieler gewinnen oder verlieren kann.
+- Die Bots bieten in der zweiten Runde einmal. Wird ein Bot überboten, geht er nicht nachträglich höher.
+- SG 10, DI 4.7, DI 1.7 und DI 1.8 sind nicht umgesetzt. Die Gleichwertigkeit aus DI 1.1 („vier, aber hohe Trümpfe“) ist ohne Auslegung nicht prüfbar. Die SG-Tabellen dienen nur beim Wenz mit einem oder keinem Unter.
+- Die Bot-Typen Maurer, Solide und Zocker sagen gleich an. Vorher verschob der Typ die Schwelle für das Sauspiel. Der Nutzer hat am 21. Dezember entschieden, dass das bis Schritt 10 so bleibt.
+- Für Tout nennen die Quellen kein Mindestblatt. Ein Tout setzt voraus, dass das Spiel ohne Tout vertretbar ist, und wird sonst nur über das Vorausrechnen gewählt (Teilschritt 5.4).
+- Die Genom-Wege `GameBiddingAdvisor.recommend`, `BiddingAdvisor.shouldKlopfen` und `evaluatePlayer` bestehen weiter für Turnier- und Kalibrierwerkzeuge und für das Konsolentraining (`InteractiveTrainingGame`); die App ruft sie nicht mehr auf. Entfernt werden sie in Schritt 12.
+- Das Nachkarteln kennt die Ansagefolge nicht (wer `Dad`, `Auch`, `Weiter` sagte, wer klopfte), weil `GameRecord` sie nicht speichert. Eine erwartete Auszahlung weist es nicht aus. Die Verteilungen spielt der vorhandene Bot aus.
+
+Offen in Schritt 5: Rechenzeit und Prüfung auf dem Pixel; Durchsicht der zehn neuen Szenarien durch den Nutzer; die Entscheidung zum Tout über ein stehendes Gebot.
 
 ### 6. Ansage-Maske nach Referenz
 
@@ -258,14 +374,15 @@ Die 15 nicht bestandenen Szenarien nach Ursache:
 
 **Abnahme:** Eine vollständige Partie erzeugt je Entscheidung genau einen Datensatz, der Neustart und Export übersteht. Tests belegen die Ursachenzuordnung an vorgegebenen Partien. Gedankenblase und Kommentar sind auf dem Pixel geprüft.
 
-**Status:** offen.
+**Status:** offen. Vorgezogen am 21. Dezember 2026: Das Nachkarteln beurteilt die gespielte Ansage und ordnet eine verlorene Partie der Blatteinstufung zu, wenn das Mindestblatt die Ansage nicht hergab (Schritt 5, Teilschritt 5.2).
 
 ### 10. Unterschiedliche Bots
 
 - Jeder Bot hat ein eigenes Profil: Schwellen für Klopfen und Ansage von vorsichtig bis mutig, Neigung zu Kontra, zum Untertreiben (N5) und zum Schmieren auf Verdacht; später auch eine eigene Rangfolge der Faustregeln.
 - Kleine Zufallsabweichung nur zwischen Möglichkeiten, die nach Faustregel oder Vorausrechnen nahezu gleich gut sind. Legalität, sichere Schlüsse und klar beste Karten werden nie ausgewürfelt.
 - Der Zufall ist über einen Startwert wiederholbar. Szenarien laufen ohne Zufall.
-- Vorhanden ist die Einteilung Maurer, Solide und Zocker in `Personality`; sie wirkt heute nur auf die Rufspiel-Schwelle.
+- Vorhanden ist die Einteilung Maurer, Solide und Zocker in `Personality`; seit Schritt 5 wirkt sie in der App nicht mehr auf die Ansage.
+- Vorsicht bei hohem Einsatz (viele Klopfer, hoher Stock) gehört hierher: Nach der Aussage des Nutzers vom 21. Dezember ist sie „genau der Unterschied zwischen Zocker und Bremser“. Eine allgemeine Schwelle für alle Bots gibt es deshalb nicht.
 
 **Abnahme:** Die Szenarien bleiben für jedes Profil `gruen`, soweit sie nicht ausdrücklich vom Profil abhängen. Über viele Partien unterscheiden sich die Profile messbar in Klopf- und Ansagehäufigkeit. Der Nutzer bestätigt den Eindruck am Pixel.
 
@@ -294,9 +411,23 @@ Die 15 nicht bestandenen Szenarien nach Ursache:
 
 ## Offene Entscheidungen und benötigte Eingaben
 
-1. **Szenarien:** Durchsicht durch den Nutzer; die offene Ruffarbe-Frage ist entschieden und als erwartete Gras-7 eingetragen.
-2. **Zeitbudget je Bot-Zug** auf dem Pixel, nach der ersten Messung in Schritt 8.
-3. **Auf dem Pixel noch nicht geprüft:** Popups für „alle passen“, Countdown für Kontra und Re, Rückschau auf den eigenen letzten Stich, Sie-Ablauf, Meldung „Schafkopf reagiert nicht“.
+1. **Tout über ein stehendes Gebot:** Muss ein Bot höher gehen und bleibt ihm nur der Tout, vergleicht er ihn heute mit `Weiter` (0 ct). So sagt er einen Wenz-Tout mit 68 % Gewinnquote an (Schritt 5, Teilschritt 5.5). Soll er das, oder braucht ein Tout eine Mindestquote?
+2. **Zehn neue Szenarien** aus den Quellen (Schritt 5, Teilschritt 5.5): bitte durchsehen und jede Erwartung bestätigen oder korrigieren.
+3. **Zeitbudget je Bot-Zug** auf dem Pixel, nach der ersten Messung in Schritt 8.
+4. **Auf dem Pixel noch nicht geprüft** (vom Nutzer am 21. Dezember zurückgestellt): Popups für „alle passen“, Countdown für Kontra und Re, Rückschau auf den eigenen letzten Stich, Sie-Ablauf, Meldung „Schafkopf reagiert nicht“, Anspiel der Ruffarbe durch den Menschen als Rufer, Ansage der Bots nach Mindestblatt, Dauer der Ansagerunde, Karte „Ansage“ im Nachkarteln.
+
+Erledigt am 21. Dezember 2026 (Entscheidungen des Nutzers, festgehalten in [nutzerwissen.md](../wissen/nutzerwissen.md)):
+
+- **Szenario** `wenz-spieler-koenig-nach-durchgelassener-zehn`: Herz-König bleibt erwartet.
+- **Vorsicht bei hohem Einsatz:** ist der Unterschied zwischen Zocker und Bremser, also Sache der Profile in Schritt 10.
+- **Zugeben im Rufspiel als Regelbuch:** nein, die Reihenfolge bleibt im Code.
+- **Tout:** nur bei klarem Vorteil gegenüber dem Spiel ohne Tout.
+
+- **AS4 „früh“:** so früh wie möglich, also bei der ersten freien Farbe, und nur dieses erste Mal.
+- **AW3:** bei mehreren Zehn-König-Kombinationen zuerst die Farbe mit den meisten Luschen bei den Gegnern.
+- **Szenarien** bestätigt; der Grundtext von `wenz-spieler-zehn-vor-koenig` ist geklärt (siehe Schritt 1).
+- **Lesarten der Mindestblätter** (Schritt 5) bestätigt, wie umgesetzt: zwei Fehl-Sauen beim Sauspiel mit vier Trümpfen; Fehl-Sau beim Solo mit sechs Trümpfen und drei Obern; beim Wenz der obere Wert der Spannen, „null bis einer“ als ein Trumpfstich, blanke Sau und Sau mit Zehn als kein Gegnerstich; „sichere Farbkarten“ beim Farbwenz mit fünf Trümpfen wie bei sechs; Vorrang Solo vor Wenz vor Farbwenz vor Sauspiel.
+- **Bot-Typen in der Ansage:** Maurer, Solide und Zocker sagen bis Schritt 10 gleich an.
 
 Erledigt am 19. Dezember 2026: Schneider-Regel, Ansagestil der Bots (unterschiedlich), Gras-Ober-Signal (entfällt), Fragen zur Spielansage, Farbwahl in der Maske (sofort, nur für mich sichtbar), Rufer und Ruffarbe (Faustregel N2, kein Verbot).
 

@@ -318,7 +318,8 @@ class GameSessionTest {
     @Test
     void farbwenzIsOfferedAndTheFirstCallIsSpiele() {
         Deck deck = new Deck();
-        deck.shuffle(new Random(5L));
+        // No bot holds a defensible game in this deal.
+        deck.shuffle(new Random(2L));
         GameSession session = new GameSession(deck.deal4x8(), quietBiddingGenome(), 3);
 
         GameSession.Snapshot bidding = session.snapshot(Suit.EICHEL);
@@ -480,7 +481,8 @@ class GameSessionTest {
     @Test
     void humanKlopfenDoublesTheStakeAndSurvivesRestore() {
         Deck deck = new Deck();
-        deck.shuffle(new Random(731L));
+        // No bot holds a Klopf hand (SL 2) in this deal.
+        deck.shuffle(new Random(733L));
         PolicyGenome quietGenome = PolicyGenome.baseline().withWeight("klopfen.threshold", 100.0);
         GameSession session = new GameSession(deck.deal4x8(), quietGenome, 3, true);
 

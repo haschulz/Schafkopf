@@ -3,6 +3,7 @@ package schafkopf.analysis;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static schafkopf.TestKarten.karten;
 
 import java.util.HashSet;
 import java.util.List;
@@ -17,6 +18,7 @@ import schafkopf.config.SchafkopfConfig;
 import schafkopf.model.Card;
 import schafkopf.model.GameContract;
 import schafkopf.model.Player;
+import schafkopf.model.Suit;
 import schafkopf.rules.RuleEngine;
 import schafkopf.state.Phase;
 import schafkopf.state.SchafkopfGame;
@@ -115,6 +117,67 @@ class PostGameAnalyzerTest {
         assertTrue(PostGameAnalyzer.isClearlyBetter(assessment(card, 0.50, 70), chosen));
         assertFalse(PostGameAnalyzer.isClearlyBetter(assessment(card, 0.55, 69), chosen));
         assertFalse(PostGameAnalyzer.isClearlyBetter(assessment(card, 0.45, 90), chosen));
+    }
+
+    @Test
+    void bidReviewBlamesTheHandEvaluationForHansSoloOfNovember17() {
+        List<Card> hans = karten("Eichel-Ober, Schellen-Ober, Eichel-10, Eichel-8, Gras-König, Gras-7, Schellen-8, Herz-7");
+        SchafkopfGame game = playedSolo(hans, 1, Suit.EICHEL);
+
+        PostGameAnalyzer.BidReview review = new PostGameAnalyzer(rules, bot, 40)
+                .reviewBid(GameRecord.from(game), 7L);
+
+        assertEquals("Hans", review.callerName());
+        assertEquals("Eichel-Solo", review.contractName());
+        assertEquals(PostGameAnalyzer.BidVerdict.NICHT_VERTRETBAR, review.verdict());
+        assertTrue(review.reason().startsWith("[SL 7]"), review.reason());
+        assertTrue(review.alternatives().isEmpty(), "Mit Hans' Blatt ist nur 'Weiter' vertretbar");
+        assertEquals(40, review.samples());
+        assertTrue(review.winRate() < 0.5, "Erwartung: " + review.winRate());
+        assertTrue(review.maxOpponentEyes() >= 61, "Gegner höchstens: " + review.maxOpponentEyes());
+        assertEquals(game.result().callerTeamWon(), review.actuallyWon());
+        assertEquals(game.result().defenderTeamAugen(), review.actualOpponentEyes());
+        assertEquals(!review.actuallyWon(), review.lostByBid());
+        String report = PostGameAnalyzer.report(review);
+        assertTrue(report.contains("NACHKARTELN DER ANSAGE") && report.contains("„Weiter“")
+                && report.contains("Tatsächlicher Ausgang"), report);
+    }
+
+    @Test
+    void bidReviewKeepsExpectationAndRealOutcomeApartForADefensibleSolo() {
+        List<Card> solo = karten("Eichel-Ober, Gras-Ober, Herz-Ober, Eichel-Unter, Herz-Sau, Herz-10, Herz-9, Eichel-Sau");
+        SchafkopfGame game = playedSolo(solo, 0, Suit.HERZ);
+
+        PostGameAnalyzer.BidReview review = new PostGameAnalyzer(rules, bot, 30)
+                .reviewBid(GameRecord.from(game), 11L);
+
+        assertEquals(PostGameAnalyzer.BidVerdict.VERTRETBAR, review.verdict());
+        assertEquals(schafkopf.model.GameType.FARBSOLO, review.alternatives().get(0).spielart());
+        assertTrue(review.winRateLow() <= review.winRate() && review.winRate() <= review.winRateHigh());
+        assertTrue(review.minOpponentEyes() <= review.meanOpponentEyes()
+                && review.meanOpponentEyes() <= review.maxOpponentEyes());
+        assertEquals(3, review.otherSeats().size());
+        assertFalse(review.lostByBid());
+        assertEquals(game.result().defenderTeamAugen(), review.actualOpponentEyes());
+    }
+
+    private SchafkopfGame playedSolo(List<Card> callerHand, int callerSeat, Suit trump) {
+        List<Card> rest = new schafkopf.model.Deck().cards().stream()
+                .filter(card -> !callerHand.contains(card)).toList();
+        List<List<Card>> hands = new java.util.ArrayList<>(
+                List.of(rest.subList(0, 8), rest.subList(8, 16), rest.subList(16, 24)));
+        hands.add(callerSeat, callerHand);
+        List<Player> players = List.of(new Player("1", "Sepp"), new Player("2", "Hans"),
+                new Player("3", "Franz"), new Player("4", "Michl"));
+        SchafkopfGame game = new SchafkopfGame(players, rules, bot, SchafkopfConfig.defaults());
+        game.setLogger(null);
+        game.setCustomHands(hands);
+        game.setupContract(new schafkopf.model.SoloContract(players.get(callerSeat), trump));
+        game.startTrickPlay(players.get(0));
+        while (game.phase() == Phase.TRICK_PLAY) {
+            game.playBotTurn();
+        }
+        return game;
     }
 
     private Card record4711FirstCard() {

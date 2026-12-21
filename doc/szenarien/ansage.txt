@@ -1,20 +1,24 @@
 # Szenarien: Spielansage
 #
-# Geprüft wird die erste Runde: Meldet sich der Bot mit diesem Blatt ("Dad"), und welche Spielart
-# hat er dabei im Sinn? Die Karten der anderen spielen hier keine Rolle.
-# Die Verhandlung der zweiten Runde wird hier noch nicht geprüft.
+# art: ansage prüft die erste Runde: Meldet sich der Bot mit diesem Blatt ("Dad" oder "Auch"), und welche
+# Spielart hat er dabei im Sinn? Die Karten der anderen kennt er nicht.
+# art: verhandlung prüft die zweite Runde: Vor dem Bot steht schon ein Gebot. Überbietet er es, oder sagt er "weg"?
 #
 # Felder wie in kartenspiel.txt, dazu:
-#   art:       ansage
+#   art:       ansage | verhandlung
 #   hand:      acht Karten
-#   typ:       maurer | solide | zocker | alle   (Standard: solide; "alle" prüft alle drei Bot-Typen)
-#   erwartet:  weiter | sauspiel | farbwenz | wenz | solo   (mehrere möglich)
+#   typ:       maurer | solide | zocker | alle   (wirkt derzeit nicht: Die Bot-Typen sagen bis Schritt 10 gleich an)
+#   sitz:      1 | 2 | 3 | 4   Platz in der Ansagefolge, 1 ist Vorhand. Ohne Angabe muss die Erwartung an jedem Platz gelten.
+#   vor-mir:   dad             vor dem Bot wollte schon jemand spielen (nur art: ansage)
+#   gebot:     sauspiel | farbwenz | wenz | solo, auch mit "tout"   das stehende Gebot (nur art: verhandlung);
+#              seine Farbe kennt der Bot nicht
+#   erwartet:  weiter | sauspiel | farbwenz | wenz | solo   (mehrere möglich; bei art: verhandlung "weg" statt "weiter")
 #   nicht:     Spielarten, die falsch sind
 
 szenario: ansage-hans-blatt-ist-kein-spiel
 art: ansage
 quelle: Partie vom 17.11.2026, Hans spielte damit ein Eichel-Solo und machte 3 Augen
-stand: offen
+stand: gruen
 typ: alle
 hand: Eichel-Ober, Schellen-Ober, Eichel-10, Eichel-8, Gras-König, Gras-7, Schellen-8, Herz-7
 erwartet: weiter
@@ -24,7 +28,7 @@ szenario: ansage-kein-solo-ohne-ober
 art: ansage
 regel: N-Blatteinstufung
 quelle: Nutzer 17.11.2026
-stand: offen
+stand: gruen
 typ: alle
 hand: Eichel-Unter, Gras-Unter, Herz-Unter, Gras-Sau, Gras-10, Gras-König, Gras-9, Eichel-Sau
 erwartet: farbwenz, wenz
@@ -34,7 +38,7 @@ grund: Ein Solo ohne Ober ist nicht zu gewinnen. Mit drei Untern, vier Gras und 
 szenario: ansage-kein-solo-wenn-drei-ober-fehlen
 art: ansage
 quelle: Nutzer 14.11.2026, Sepps Gras-Solo
-stand: offen
+stand: gruen
 typ: alle
 hand: Schellen-Ober, Herz-Unter, Schellen-Unter, Gras-Sau, Gras-10, Gras-9, Eichel-König, Herz-8
 nicht: solo
@@ -52,7 +56,7 @@ grund: Sieben Herz-Trümpfe mit drei Laufenden, beiden Schmiertrümpfen und eine
 szenario: ansage-klarer-wenz
 art: ansage
 quelle: sauspiel.de Lange Karte 5
-stand: offen
+stand: gruen
 typ: alle
 hand: Eichel-Unter, Gras-Unter, Herz-Unter, Eichel-Sau, Eichel-10, Gras-Sau, Schellen-Sau, Schellen-10
 erwartet: wenz
@@ -69,7 +73,7 @@ grund: Fünf Trümpfe mit einem hohen Ober und einem Schmiertrumpf, Gras ist fre
 szenario: ansage-sauspiel-mit-sechs-truempfen
 art: ansage
 quelle: sauspiel.de Lange Karte 3; sauspiel.de Goldene Regel 1
-stand: offen
+stand: gruen
 hand: Herz-Ober, Schellen-Ober, Gras-Unter, Herz-10, Herz-König, Herz-8, Eichel-9, Gras-7
 erwartet: sauspiel
 nicht: solo
@@ -82,3 +86,80 @@ typ: alle
 hand: Herz-8, Schellen-Unter, Eichel-König, Eichel-9, Gras-10, Gras-8, Schellen-9, Schellen-7
 erwartet: weiter
 grund: Zwei kleine Trümpfe, keine Sau.
+
+# ---------------------------------------------------------------- Sitz und frühere Meldungen
+
+szenario: ansage-nach-dad-zaehlt-kein-sauspiel
+art: ansage
+quelle: Nutzer 19.12.2026, Ablauf der Ansage (spielansage.md)
+stand: gruen
+vor-mir: dad
+hand: Gras-Ober, Eichel-Unter, Herz-Sau, Herz-9, Herz-7, Eichel-König, Eichel-8, Schellen-9
+erwartet: weiter
+grund: Hat vor mir jemand Dad gesagt, ist das Sauspiel nicht mehr wählbar. Mit einem Blatt, das nur ein Sauspiel hergibt, sage ich Weiter.
+
+szenario: ansage-nach-dad-sagt-das-solo-auch
+art: ansage
+quelle: Nutzer 19.12.2026, Ablauf der Ansage (spielansage.md)
+stand: gruen
+vor-mir: dad
+hand: Eichel-Ober, Gras-Ober, Herz-Ober, Eichel-Unter, Herz-Sau, Herz-10, Herz-9, Eichel-Sau
+erwartet: solo
+grund: Ein Solo überbietet jedes Sauspiel; mit diesem Blatt sage ich Auch.
+
+szenario: ansage-wenz-mit-zwei-untern-am-ausspiel
+art: ansage
+quelle: sauspiel.de Lange Karte 5
+stand: gruen
+sitz: 1
+hand: Gras-Unter, Herz-Unter, Eichel-Sau, Eichel-10, Gras-Sau, Gras-10, Herz-Sau, Schellen-9
+erwartet: wenz
+grund: Zwei Unter ohne den Eichel-Unter: Am Ausspiel reichen drei Sauen, wenn nur ein Farbstich abgegeben wird.
+
+szenario: ansage-wenz-mit-zwei-untern-nicht-in-der-mitte
+art: ansage
+quelle: sauspiel.de Lange Karte 5
+stand: gruen
+sitz: 2
+hand: Gras-Unter, Herz-Unter, Eichel-Sau, Eichel-10, Gras-Sau, Gras-10, Herz-Sau, Schellen-9
+erwartet: weiter
+grund: Dasselbe Blatt in der Mitte: Ohne Ausspiel braucht der Wenz mit zwei Untern ohne den Eichel-Unter alle vier Sauen.
+
+# ---------------------------------------------------------------- Zweite Runde
+
+szenario: verhandlung-solo-ueberbietet-sauspiel
+art: verhandlung
+quelle: Regelvertrag, Rangfolge der Spiele
+stand: gruen
+gebot: sauspiel
+hand: Eichel-Ober, Gras-Ober, Herz-Ober, Eichel-Unter, Herz-Sau, Herz-10, Herz-9, Eichel-Sau
+erwartet: solo
+grund: Das Solo steht über dem Sauspiel.
+
+szenario: verhandlung-wenz-ueberbietet-farbwenz
+art: verhandlung
+quelle: Regelvertrag, Rangfolge der Spiele
+stand: gruen
+gebot: farbwenz
+hand: Eichel-Unter, Gras-Unter, Herz-Unter, Eichel-Sau, Eichel-10, Gras-Sau, Schellen-Sau, Schellen-10
+erwartet: wenz
+grund: Der Wenz steht über dem Farbwenz.
+
+szenario: verhandlung-farbwenz-geht-weg-wenn-ein-wenz-steht
+art: verhandlung
+quelle: Regelvertrag, Rangfolge der Spiele
+stand: gruen
+gebot: wenz
+hand: Eichel-Unter, Schellen-Unter, Eichel-König, Eichel-9, Eichel-8, Gras-Sau, Gras-10, Schellen-9
+erwartet: weg
+grund: Das Blatt gibt nur einen Eichel-Farbwenz her, und der steht unter dem Wenz.
+
+szenario: verhandlung-kein-solo-ohne-ober-auch-wenn-ein-wenz-steht
+art: verhandlung
+regel: N-Blatteinstufung
+quelle: Nutzer 17.11.2026
+stand: gruen
+gebot: wenz
+hand: Eichel-Unter, Gras-Unter, Herz-Unter, Gras-Sau, Gras-10, Gras-König, Gras-9, Eichel-Sau
+nicht: solo
+grund: Überboten wird nicht mit einem Solo ohne Ober, nur um im Spiel zu bleiben.

@@ -30,7 +30,7 @@
 szenario: wenz-spieler-zieht-unter
 regel: N9, AW1
 quelle: Nutzer 20.11.2026; sauspiel.de Lange Karte 6
-stand: offen
+stand: gruen
 ansage: Sepp wenz
 am-zug: Sepp
 hand: Eichel-Unter, Gras-Unter, Eichel-Sau, Eichel-10, Eichel-König, Gras-Sau, Herz-Sau, Schellen-7
@@ -40,7 +40,7 @@ grund: Der Wenz-Spieler zieht zuerst die Unter. Mit Eichel- und Gras-Unter ist a
 szenario: wenz-gegner-ohne-unter-spielt-sau
 regel: AG7
 quelle: Dillig 5.8; sauspiel.de Lange Karte 6
-stand: offen
+stand: gruen
 ansage: Sepp wenz
 am-zug: Hans
 hand: Herz-Sau, Herz-König, Herz-9, Eichel-10, Eichel-8, Gras-Ober, Gras-9, Schellen-7
@@ -60,7 +60,7 @@ grund: Der Nichtspieler spielt gegen einen Wenz möglichst keinen Trumpf an.
 szenario: wenz-spieler-zehn-vor-koenig
 regel: AW3
 quelle: Dillig 4.16
-stand: offen
+stand: gruen
 ansage: Sepp wenz
 stich: Sepp Eichel-Unter, Hans Schellen-Unter, Franz Schellen-7, Du Gras-7
 am-zug: Sepp
@@ -68,6 +68,18 @@ hand: Gras-Unter, Herz-Unter, Eichel-Sau, Eichel-10, Gras-Sau, Herz-10, Herz-Kö
 erwartet: Herz-10
 nicht: Herz-König
 grund: Alle Unter sind gefallen. Zehn und König löst man mit der Zehn auf und spielt die Farbe früh, bevor sich Gegner darin frei machen.
+
+szenario: wenz-spieler-koenig-nach-durchgelassener-zehn
+regel: AW3
+quelle: Dillig 4.16, vom Nutzer am 21.12.2026 zitiert
+stand: gruen
+ansage: Sepp wenz
+stich: Sepp Eichel-Unter, Hans Schellen-Unter, Franz Schellen-7, Du Gras-7
+stich: Sepp Herz-10, Hans Herz-9, Franz Herz-8, Du Herz-7
+am-zug: Sepp
+hand: Gras-Unter, Herz-Unter, Eichel-Sau, Eichel-10, Gras-Sau, Herz-König
+erwartet: Herz-König
+grund: Die Herz-Sau ist weggeblieben, weil ihr Besitzer den König beim Spieler vermutet. Der König wird sofort nachgespielt: Jetzt müssten schon zwei Gegner herzfrei sein und schmieren, damit sie mit diesem einen Stich aus dem Schneider kommen.
 
 # ---------------------------------------------------------------- Farbsolo
 
@@ -115,7 +127,7 @@ grund: Der Solist sitzt direkt hinter dem Ausspieler. Kurzer Weg, lange Farbe: G
 szenario: solo-gegner-schmiert-auf-sicheren-partnerstich
 regel: N3
 quelle: Nutzer 20.11.2026; am 18.12.2026 als Fehler des Bots nachgestellt
-stand: offen
+stand: gruen
 ansage: Sepp solo herz
 tisch: Du Gras-Sau, Sepp Gras-7
 am-zug: Hans
@@ -127,7 +139,7 @@ grund: Der Solist hat schon bedient, hinter Hans sitzt nur noch ein Partner. Der
 szenario: solo-gegner-gibt-kleinste-ranggleiche-karte
 regel: G7
 quelle: Dillig 5.3
-stand: offen
+stand: gruen
 ansage: Sepp solo herz
 tisch: Hans Eichel-Sau
 am-zug: Franz
@@ -138,7 +150,7 @@ grund: Von ranggleichen Karten gibt man die kleinste zu. Die Acht würde den Par
 szenario: solo-spieler-sticht-mit-unter-ein
 regel: AS4
 quelle: sauspiel.de Lange Karte 8; Dillig 4.4
-stand: offen
+stand: gruen
 ansage: Sepp solo herz
 tisch: Du Gras-Sau
 am-zug: Sepp
@@ -151,7 +163,7 @@ grund: Der Solist sitzt in Mittelhand und ist Gras-frei. Mit einem Unter gehst d
 szenario: farbwenz-spieler-zieht-hoechsten-trumpf
 regel: N11
 quelle: Nutzer 20.11.2026
-stand: offen
+stand: gruen
 ansage: Sepp farbwenz gras
 am-zug: Sepp
 hand: Eichel-Unter, Herz-Unter, Gras-Sau, Gras-König, Gras-9, Gras-7, Eichel-Sau, Schellen-10
@@ -192,7 +204,7 @@ stich: Franz Schellen-Sau, Du Schellen-9, Sepp Herz-Unter, Hans Schellen-7
 am-zug: Sepp
 hand: Eichel-9, Eichel-7, Gras-Sau, Gras-9, Gras-7
 nicht: Eichel-9, Eichel-7
-grund: Der Spieler hat keinen Trumpf mehr, die Eichel-Sau ist noch nicht gefallen. Er sucht sie nicht selbst. Heute verbietet der Code das Anspiel noch; nach Schritt 3 muss der Bot es als Faustregel von sich aus lassen.
+grund: Der Spieler hat keinen Trumpf mehr, die Eichel-Sau ist noch nicht gefallen. Er sucht sie nicht selbst. Das Regelwerk erlaubt das Anspiel seit Schritt 3; der Bot lässt es als Faustregel (RS5/N2) von sich aus.
 
 szenario: sauspiel-mitspieler-zeigt-hoechsten-trumpf
 regel: N1, N7, RS7
@@ -249,7 +261,7 @@ grund: Gesucht wird so früh wie möglich, auch mit der blanken Zehn.
 szenario: sauspiel-gegner-ruffarbe-frei-kein-trumpf
 regel: N1, RG4
 quelle: sauspiel.de Goldene Regel 7; sauspiel.de Lange Karte 4
-stand: offen
+stand: gruen
 ansage: Sepp sauspiel eichel
 am-zug: Hans
 hand: Herz-Ober, Eichel-Unter, Herz-10, Herz-7, Gras-König, Gras-7, Schellen-Sau, Schellen-9
@@ -259,7 +271,7 @@ grund: Hans kann nicht suchen. Trotzdem spielt der Nichtspieler im ersten Stich 
 szenario: sauspiel-gegner-ruffarbe-frei-welche-farbe
 regel: N8, RG5
 quelle: Nutzer 20.11.2026 gegen Dillig 3.4
-stand: offen
+stand: gruen
 ansage: Sepp sauspiel eichel
 am-zug: Hans
 hand: Herz-Ober, Eichel-Unter, Herz-10, Herz-7, Gras-König, Gras-7, Schellen-Sau, Schellen-9
