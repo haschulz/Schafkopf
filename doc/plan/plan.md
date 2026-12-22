@@ -1,6 +1,6 @@
 # Schafkopf: Umsetzungsplan
 
-**Stand:** 21. Dezember 2026 (Schritt 2 und 3 umgesetzt, Schritt 5 in fünf Teilschritten umgesetzt; Abnahme auf dem Pixel offen)
+**Stand:** 22. Dezember 2026 (Schritt 2, 3 und 5 umgesetzt und committet; Abnahme auf dem Pixel offen; Schritt 4 nicht begonnen)
 **Zweck:** Reviewbarer Plan und fortzuschreibende Quelle der Wahrheit für Status, Entscheidungen und Abnahmekriterien.
 
 Der bisherige Plan mit allen Nachweisen bis zum 15. Dezember 2026 liegt unverändert unter [archiv/plan-bis-2026-12-19-genom-ansatz.md](archiv/plan-bis-2026-12-19-genom-ansatz.md).
@@ -18,10 +18,16 @@ Der bisherige Plan mit allen Nachweisen bis zum 15. Dezember 2026 liegt unverän
 
 ## Nächste Schritte
 
-1. **Nutzer:** neue Version auf dem Pixel spielen (APK ist gebaut, nicht installiert); jede Beanstandung wird ein Szenario. Besonders prüfen: Der Mensch darf als Rufer jetzt die Ruffarbe anspielen; die Bots sagen seltener und nur noch nach Mindestblatt an; im Nachkarteln steht oben eine Karte zur Ansage; Dauer der Ansagerunde. Der Nutzer hat die Prüfung am 21. Dezember zurückgestellt; sie ist Teil der Abnahme von Schritt 5.
-2. **Nutzer:** die zehn neuen Ansage-, Verhandlungs- und Klopf-Szenarien durchsehen (Liste in Schritt 5, Teilschritt 5.5) und den Fall „Wenz-Tout mit 68 % über einen stehenden Wenz“ entscheiden („Offene Entscheidungen“).
-3. **Nutzer:** das Protokoll der verlorenen Partie mit 24 Augen über „Teilen“ im Nachkarteln exportieren; es enthält jetzt auch das Urteil zur Ansage.
-4. **Agent:** Szenarien aus dem Buch von Wiesegger ausbauen, dann Schritt 4 (Buchführung).
+Stand 22. Dezember 2026. Der Prototyp (Schritte 1 bis 5 abgenommen) braucht noch Schritt 4 und die Abnahme der Schritte 1, 2, 3 und 5.
+
+1. **Nutzer:** den Fall „Wenz-Tout mit 68 % über einen stehenden Wenz“ entscheiden und die zehn neuen Ansage-, Verhandlungs- und Klopf-Szenarien durchsehen (Liste in Schritt 5, Teilschritt 5.5; beides unter „Offene Entscheidungen“). Das schließt Schritt 1 und klärt die letzte Regel in Schritt 5.
+2. **Nutzer:** neue Version auf dem Pixel spielen (APK neu bauen und installieren); jede Beanstandung wird ein Szenario. Besonders prüfen: Der Mensch darf als Rufer jetzt die Ruffarbe anspielen; die Bots sagen seltener und nur noch nach Mindestblatt an; im Nachkarteln steht oben eine Karte zur Ansage; Dauer der Ansagerunde. Der Nutzer hat die Prüfung am 21. Dezember zurückgestellt; ohne sie sind die Schritte 2, 3 und 5 nicht abgenommen.
+3. **Agent:** Schritt 4 (Buchführung je Sitz) beginnen. Er ist der einzige nicht begonnene Schritt des Prototyps und Voraussetzung für die Faustregeln mit Marke K und für Schritt 7.
+4. **Agent:** Szenarien aus dem Buch von Wiesegger ausbauen (`~/Downloads/schafkopf_buch.pdf`); Lagen, die den Wissensstand prüfen, gehören zu Schritt 4.
+5. **Agent, klein:** Stilhinweis der IDE in `BotAnsageTest` Zeile 90 beheben (`assertNotNull`).
+6. **Nutzer:** das Protokoll der verlorenen Partie mit 24 Augen über „Teilen“ im Nachkarteln exportieren; es enthält jetzt auch das Urteil zur Ansage.
+
+Unabhängig davon kann Schritt 6 (Ansage-Maske) vorgezogen werden.
 
 ## Ziel
 
@@ -109,7 +115,7 @@ Stand am 21. Dezember 2026, Übergabe (Schritt 5, Teilschritte 5.4 und 5.5; hier
 - JaCoCo (Plugin 0.8.13, offline): 5629 von 6968 Zeilen, 80,78 %. Das Plugin steht nicht in der `pom.xml`; Aufruf: `mvn -q -o org.jacoco:jacoco-maven-plugin:0.8.13:prepare-agent test org.jacoco:jacoco-maven-plugin:0.8.13:report`, Ergebnis in `target/site/jacoco/jacoco.csv`.
 - `cd android-app && gradle testDebugUnitTest assembleDebug`: BUILD SUCCESSFUL, Debug-APK erzeugt. Nicht installiert, kein Touchtest.
 - Neu: `GameBiddingAdvisorRoundsTest`. Geändert: `Blatteinstufung`, `GameBiddingAdvisor`, `GameSession`, `PostGameAnalyzer`, `SzenarienTest`, `BlatteinstufungTest`, `BotAnsageTest`, `ansage.txt` (acht neue Szenarien, Kopf neu), `klopfen.txt` (zwei neue Szenarien), `nutzerwissen.md`.
-- Arbeitsverzeichnis: alle Änderungen seit Schritt 2 liegen uncommittet vor (26 geänderte, 9 neue Dateien laut `git status --short`). Kein Commit, kein Branch.
+- Arbeitsverzeichnis: Der Nutzer hat alle Änderungen seit Schritt 2 am 21. Dezember 2026 um 23:17 als Commit `f0356af` auf `main` committet (35 Dateien). Geprüft am 22. Dezember: `git status --short` war leer, `main` laut lokalem Stand gleichauf mit `origin/main`; auf diesem Commit laufen 233 Tests ohne Fehler, 47 Szenarien grün. Android-Build und Abdeckung wurden am 22. Dezember nicht erneut ausgeführt.
 - Die IDE meldet für `Blatteinstufung`, `GameBiddingAdvisor` und `BlatteinstufungTest` keine Befunde. Offen ist ein Stilhinweis in `BotAnsageTest` Zeile 90 (`assertNotNull` statt `assertTrue(... != null)`).
 - Für die Weiterarbeit: Der Core muss mit Java 17 übersetzbar bleiben (die Android-App baut dieselben Quellen). `GameSessionTest` kann Bots nicht mehr über das Genom stillstellen; dafür Verteilungen wählen, in denen kein Bot ein vertretbares Spiel oder Klopf-Blatt hält. Ein Szenario mit `stand: offen`, das besteht, lässt `SzenarienTest` absichtlich fehlschlagen. Das Buch von Wiesegger liegt unter `~/Downloads/schafkopf_buch.pdf`; Text lässt sich auf diesem Mac nur über `osascript -l JavaScript` mit Quartz `PDFDocument` auslesen.
 
